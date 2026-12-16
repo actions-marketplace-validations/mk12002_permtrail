@@ -24,18 +24,33 @@ guarantee is enforced rather than merely intended.
 
 ### 1. Permtrail never contacts a cluster
 
-There is no kubeconfig handling, no API client, and no HTTP code in the package.
-This is enforced by `tests/test_edgecases.py`, which parses the abstract syntax
-tree of every module in `permtrail/` and fails on any import of `socket`, `ssl`,
-`http`, `urllib`, `requests`, `httpx`, `kubernetes`, or a dozen others.
+There is no kubeconfig handling and no Kubernetes API client anywhere in the
+package — not in the analysis engine, and not in the optional AI layer. The
+engine makes no network call of any kind. This is enforced by
+`tests/test_edgecases.py` and `tests/test_hardening.py`, which parse the abstract
+syntax tree of every engine module in `permtrail/` and fail on any import of
+`socket`, `ssl`, `http`, `urllib`, `requests`, `httpx`, `kubernetes`, or a dozen
+others.
 
 An AST check rather than a text search, deliberately: a `grep` for `import
 socket` is defeated by `__import__("soc" + "ket")`, and a docstring that merely
 *mentions* kubeconfig trips it for no reason.
 
+**The one networked exception, drawn narrowly.** The opt-in `permtrail explain`
+command (the `permtrail/ai/` subpackage) can send a *finished report* to an AI
+provider the user configures — see [AI_ANALYSIS.md](AI_ANALYSIS.md). It is the
+only code in Permtrail permitted to open a socket, and the boundary is enforced
+from both sides in `tests/test_ai.py`: one test proves no module outside
+`permtrail/ai/` imports a network module, and another runs a real scan and
+asserts that `permtrail.ai` is never even imported. That subpackage still speaks
+to an AI endpoint of your choosing — **never to a Kubernetes cluster**, with no
+kubeconfig and no API client — and it cannot change a finding, the posture score
+or the exit code.
+
 **Why it matters:** a security tool that reaches out to a cluster becomes a
 credential-using component, and then it needs its own RBAC review. Permtrail
-avoids the entire category.
+avoids the entire category. The AI layer is held to the same line: it may call a
+model you chose, but it is structurally incapable of touching your cluster.
 
 ### 2. Permtrail never executes what it reads
 

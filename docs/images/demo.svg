@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="438" viewBox="0 0 840 438" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'DejaVu Sans Mono',monospace" font-size="14.5"><style>
+#cmdclip { animation: type 12.83s linear infinite; transform-origin:left; }
+@keyframes type {
+  0% { transform: scaleX(0); }
+  4.677% { transform: scaleX(0); }
+  23.383% { transform: scaleX(1); }
+  100% { transform: scaleX(1); }
+}
+#cursor { animation: cur 12.83s linear infinite; }
+@keyframes cur {
+  0% { transform: translateX(0); opacity:1; }
+  4.677% { transform: translateX(0); opacity:1; }
+  23.383% { transform: translateX(548.1px); opacity:1; }
+  25.721% { transform: translateX(548.1px); opacity:0; }
+  100% { transform: translateX(548.1px); opacity:0; }
+}
+#cursor rect { animation: blink 1s steps(1) infinite; }
+@keyframes blink { 0%,50% { opacity:1; } 50.01%,100% { opacity:0.15; } }
+.l0 { opacity:0; animation: line0 12.83s ease-out infinite; }
+@keyframes line0 {
+  0% { opacity:0; transform:translateY(4px); }
+  26.111% { opacity:0; transform:translateY(4px); }
+  28.293% { opacity:1; transform:translateY(0); }
+  99.5% { opacity:1; transform:translateY(0); }
+  100% { opacity:0; transform:translateY(4px); }
+}
+.l1 { opacity:0; animation: line1 12.83s ease-out infinite; }
+@keyframes line1 {
+  0% { opacity:0; transform:translateY(4px); }
+  29.384% { opacity:0; transform:translateY(4px); }
+  31.567% { opacity:1; transform:translateY(0); }
+  99.5% { opacity:1; transform:translateY(0); }
+  100% { opacity:0; transform:translateY(4px); }
+}
+.l2 { opacity:0; animation: line2 12.83s ease-out infinite; }
+@keyframes line2 {
+  0% { opacity:0; transform:translateY(4px); }
+  32.658% { opacity:0; transform:translateY(4px); }
+  34.84% { opacity:1; transform:translateY(0); }
+  99.5% { opacity:1; transform:translateY(0); }
+  100% { opacity:0; transform:translateY(4px); }
+}
+.l3 { opacity:0; animation: line3 12.83s ease-out infinite; }
+@keyframes line3 {
+  0% { opacity:0; transform:translateY(4px); }
+  35.931% { opacity:0; transform:translateY(4px); }
+  38.114% { opacity:1; transform:translateY(0); }
+  99.5% { opacity:1; transform:translateY(0); }
+  100% { opacity:0; transform:translateY(4px); }
+}
+.l4 { opacity:0; animation: line4 12.83s ease-out infinite; }
+@keyframes line4 {
+  0% { opacity:0; transform:translateY(4px); }
+  39.205% { opacity:0; transform:translateY(4px); }
+  41.387% { opacity:1; transform:translateY(0); }
+  99.5% { opacity:1; transform:translateY(0); }
+  100% { opacity:0; transform:translateY(4px); }
+}
+.l5 { opacity:0; animation: line5 12.83s ease-out infinite; }
+@keyframes line5 {
+  0% { opacity:0; transform:translateY(4px); }
+  42.479% { opacity:0; transform:translateY(4px); }
+  44.661% { opacity:1; transform:translateY(0); }
+  99.5% { opacity:1; transform:translateY(0); }
+  100% { opacity:0; transform:translateY(4px); }
+}
+.l6 { opacity:0; animation: line6 12.83s ease-out infinite; }
+@keyframes line6 {
+  0% { opacity:0; transform:translateY(4px); }
+  45.752% { opacity:0; transform:translateY(4px); }
+  47.935% { opacity:1; transform:translateY(0); }
+  99.5% { opacity:1; transform:translateY(0); }
+  100% { opacity:0; transform:translateY(4px); }
+}
+.l7 { opacity:0; animation: line7 12.83s ease-out infinite; }
+@keyframes line7 {
+  0% { opacity:0; transform:translateY(4px); }
+  49.026% { opacity:0; transform:translateY(4px); }
+  51.208% { opacity:1; transform:translateY(0); }
+  99.5% { opacity:1; transform:translateY(0); }
+  100% { opacity:0; transform:translateY(4px); }
+}
+.l8 { opacity:0; animation: line8 12.83s ease-out infinite; }
+@keyframes line8 {
+  0% { opacity:0; transform:translateY(4px); }
+  52.299% { opacity:0; transform:translateY(4px); }
+  54.482% { opacity:1; transform:translateY(0); }
+  99.5% { opacity:1; transform:translateY(0); }
+  100% { opacity:0; transform:translateY(4px); }
+}
+.l9 { opacity:0; animation: line9 12.83s ease-out infinite; }
+@keyframes line9 {
+  0% { opacity:0; transform:translateY(4px); }
+  55.573% { opacity:0; transform:translateY(4px); }
+  57.755% { opacity:1; transform:translateY(0); }
+  99.5% { opacity:1; transform:translateY(0); }
+  100% { opacity:0; transform:translateY(4px); }
+}
+.l10 { opacity:0; animation: line10 12.83s ease-out infinite; }
+@keyframes line10 {
+  0% { opacity:0; transform:translateY(4px); }
+  58.846% { opacity:0; transform:translateY(4px); }
+  61.029% { opacity:1; transform:translateY(0); }
+  99.5% { opacity:1; transform:translateY(0); }
+  100% { opacity:0; transform:translateY(4px); }
+}
+.l11 { opacity:0; animation: line11 12.83s ease-out infinite; }
+@keyframes line11 {
+  0% { opacity:0; transform:translateY(4px); }
+  62.12% { opacity:0; transform:translateY(4px); }
+  64.302% { opacity:1; transform:translateY(0); }
+  99.5% { opacity:1; transform:translateY(0); }
+  100% { opacity:0; transform:translateY(4px); }
+}
+.l12 { opacity:0; animation: line12 12.83s ease-out infinite; }
+@keyframes line12 {
+  0% { opacity:0; transform:translateY(4px); }
+  65.394% { opacity:0; transform:translateY(4px); }
+  67.576% { opacity:1; transform:translateY(0); }
+  99.5% { opacity:1; transform:translateY(0); }
+  100% { opacity:0; transform:translateY(4px); }
+}
+.l13 { opacity:0; animation: line13 12.83s ease-out infinite; }
+@keyframes line13 {
+  0% { opacity:0; transform:translateY(4px); }
+  68.667% { opacity:0; transform:translateY(4px); }
+  70.85% { opacity:1; transform:translateY(0); }
+  99.5% { opacity:1; transform:translateY(0); }
+  100% { opacity:0; transform:translateY(4px); }
+}</style><rect x="0" y="0" width="840" height="438" rx="10" fill="#0d1117" stroke="#30363d"/><rect x="0" y="0" width="840" height="40" rx="10" fill="#161b22"/><rect x="0" y="30" width="840" height="10" fill="#161b22"/><circle cx="22" cy="20" r="6" fill="#ff5f56"/><circle cx="42" cy="20" r="6" fill="#ffbd2e"/><circle cx="62" cy="20" r="6" fill="#27c93f"/><text x="420" y="25" fill="#8b949e" text-anchor="middle" font-size="13">permtrail — attack-path analysis</text><text x="22" y="74" fill="#3fb950">$</text><clipPath id="clipbox"><rect id="cmdclip" x="38" y="59.5" width="552.1" height="20.5"/></clipPath><g clip-path="url(#clipbox)"><text x="38" y="74" fill="#c9d1d9">permtrail paths ./manifests --from ci-runner --to cluster-admin</text></g><g id="cursor"><rect x="38" y="61.5" width="8.7" height="16.5" fill="#c9d1d9" opacity="0.85"/></g><text class="l0" x="22" y="102" fill="#8b949e">1 path to cluster-admin within 6 steps:</text><text class="l2" x="22" y="146" fill="#c9d1d9" font-weight="700">ServiceAccount app/ci-runner → cluster-admin</text><text class="l3" x="36" y="168" fill="#d29922">[4 steps, medium confidence]</text><text class="l4" x="36" y="190" fill="#39c5cf">1. CAN_CREATE → ServiceAccount app/debugger</text><text class="l5" x="64" y="212" fill="#8b949e">create pods → run a pod as another SA, steal its token</text><text class="l6" x="36" y="234" fill="#39c5cf">2. CAN_EXEC → Deployment core/controller</text><text class="l7" x="64" y="256" fill="#8b949e">exec into the pod → take its mounted SA token</text><text class="l8" x="36" y="278" fill="#39c5cf">3. RUNS_AS → ServiceAccount core/controller-sa</text><text class="l9" x="64" y="300" fill="#8b949e">the pod runs as this account → calls the API as it</text><text class="l10" x="36" y="322" fill="#f85149">4. CAN_BIND → cluster-admin</text><text class="l11" x="64" y="344" fill="#8b949e">create ClusterRoleBindings → grant itself the whole cluster</text><text class="l13" x="22" y="388" fill="#3fb950">every step: plain-English why + file:line evidence  (chain.yaml:57,84,115,144)</text></svg>

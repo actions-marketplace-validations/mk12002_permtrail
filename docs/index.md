@@ -3,11 +3,16 @@
 **A Kubernetes RBAC and pod-security attack-path analyzer. It reads your
 manifests and tells you who can become cluster-admin, and how.**
 
-Permtrail is **offline**. It reads files — a manifest directory, `helm template`
-output, or a `kubectl get -o yaml` export. It never uses a kubeconfig, never
-calls an API server, and makes no network request at scan time. That is both a
-safety property and the reason its output is deterministic enough to gate a
-merge on.
+Permtrail's analysis is **offline**. It reads files — a manifest directory, `helm
+template` output, or a `kubectl get -o yaml` export. It never uses a kubeconfig,
+never calls an API server, and makes no network request while it analyses. That
+is both a safety property and the reason its output is deterministic enough to
+gate a merge on.
+
+There is exactly one networked, opt-in command — [`permtrail explain`](AI_ANALYSIS.md) —
+which narrates a finished report through an AI provider you configure and approve.
+It is off unless you run it, it talks to that provider and never to your cluster,
+and it never changes a finding, the score or the exit code.
 
 <p align="center">
   <img src="images/linter-vs-graph.svg" alt="A per-resource linter reports disconnected warnings; Permtrail reports one connected path to cluster-admin." width="100%">

@@ -342,6 +342,60 @@ def build_parser() -> argparse.ArgumentParser:
     rules.add_argument("--json", action="store_true", help="emit the catalog as JSON")
     _add_config_flag(rules)
 
+    explain = subparsers.add_parser(
+        "explain",
+        help="(optional, opt-in) narrate a JSON report with an AI model of your choice",
+        description=(
+            "Explain a report Permtrail already produced, in plain English, using an AI "
+            "provider you configure (OpenAI, Anthropic, Gemini, OpenRouter, Azure, or any "
+            "OpenAI-compatible endpoint). This is the ONLY command that contacts the "
+            "network, it is off unless you run it, and it never changes a finding, the "
+            "posture score or the exit code. The already-redacted report is sent to the "
+            "provider you choose; nothing else leaves your machine."
+        ),
+    )
+    explain.add_argument(
+        "report",
+        nargs="?",
+        default=f"{DEFAULT_OUT_DIR}/permtrail-report.json",
+        help=f"a JSON report from 'permtrail scan --format json' (default: {DEFAULT_OUT_DIR}/permtrail-report.json; '-' for stdin)",
+    )
+    explain.add_argument(
+        "--provider",
+        default=None,
+        help="openai, anthropic, gemini, openrouter or azure (or PERMTRAIL_AI_PROVIDER); no default",
+    )
+    explain.add_argument(
+        "--model", default=None, help="model/deployment name (or PERMTRAIL_AI_MODEL)"
+    )
+    explain.add_argument(
+        "--base-url",
+        dest="base_url",
+        default=None,
+        help="override the endpoint, e.g. a local or self-hosted OpenAI-compatible server",
+    )
+    explain.add_argument(
+        "--api-key-env",
+        dest="api_key_env",
+        default=None,
+        metavar="NAME",
+        help="name of the environment variable holding your key (keys are never passed on the command line)",
+    )
+    explain.add_argument(
+        "--question",
+        default=None,
+        help="an extra question to ask about the report, e.g. 'what is the blast radius of the ci-runner?'",
+    )
+    explain.add_argument("--max-tokens", type=int, default=None, help="cap the response length")
+    explain.add_argument(
+        "--timeout", type=int, default=None, help="seconds to wait for the provider (default: 60)"
+    )
+    explain.add_argument(
+        "--yes",
+        action="store_true",
+        help="skip the confirmation prompt (required when stdin is not a terminal, e.g. in CI)",
+    )
+
     subparsers.add_parser("version", help="print the version")
     return parser
 
@@ -910,6 +964,97 @@ def _tolerate_narrow_encoding(stream: TextIO) -> None:
             reconfigure(encoding="utf-8", errors="replace")
 
 
+def cmd_explain(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
+    """Narrate a JSON report with a user-configured AI model (opt-in, networked).
+
+    The AI layer is imported *here*, lazily, so that importing the CLI -- or
+    running any other command -- never pulls in networked code. Everything the
+    model sees is the already-redacted report the engine wrote.
+    """
+    # Lazy, local import: the only place in Permtrail that reaches a network.
+    from permtrail.ai import AIConfigError, AIError, explain_report, resolve_settings
+
+    # 1. Load the report (stdin or file), failing cleanly on anything unexpected.
+    if args.report == "-":
+        raw = sys.stdin.read()
+        source = "stdin"
+    else:
+        report_path = FsPath(args.report)
+        if not report_path.exists():
+            err.write(
+                f"permtrail: report not found: {report_path}\n"
+                "Create one first with: permtrail scan <path> --format json\n"
+            )
+            return EXIT_USAGE
+        try:
+            raw = decode(report_path.read_bytes())
+        except OSError as exc:
+            err.write(f"permtrail: cannot read {report_path}: {exc.strerror or exc}\n")
+            return EXIT_USAGE
+        source = str(report_path)
+    try:
+        report = json.loads(raw)
+    except ValueError:
+        err.write(
+            f"permtrail: {source} is not a Permtrail JSON report "
+            "(create one with: permtrail scan <path> --format json)\n"
+        )
+        return EXIT_USAGE
+    if not isinstance(report, dict) or "findings" not in report:
+        err.write(f"permtrail: {source} does not look like a Permtrail JSON report\n")
+        return EXIT_USAGE
+
+    # 2. Resolve the provider/model/key from flags and environment.
+    try:
+        settings = resolve_settings(
+            provider=args.provider,
+            model=args.model,
+            base_url=args.base_url,
+            api_key_env=args.api_key_env,
+            timeout=args.timeout,
+            max_tokens=args.max_tokens,
+        )
+    except AIConfigError as exc:
+        err.write(f"permtrail: {exc}\n")
+        return EXIT_USAGE
+
+    # 3. Informed consent: this is the one command that sends data off the box.
+    finding_count = len(report.get("findings") or [])
+    err.write(
+        "permtrail explain will send this report to a third-party AI provider.\n"
+        f"  provider : {settings.provider}\n"
+        f"  model    : {settings.model}\n"
+        f"  endpoint : {settings.endpoint_host}\n"
+        f"  sending  : a redacted digest of {source} "
+        f"({finding_count} finding(s); summary, paths and fix plan only -- no raw manifests)\n"
+    )
+    if not args.yes:
+        if not sys.stdin.isatty():
+            err.write(
+                "permtrail: refusing to send without confirmation. Re-run with --yes to "
+                "approve (required when stdin is not a terminal).\n"
+            )
+            return EXIT_USAGE
+        err.write("Send it? [y/N] ")
+        err.flush()
+        answer = sys.stdin.readline().strip().lower()
+        if answer not in ("y", "yes"):
+            err.write("permtrail: not sent.\n")
+            return EXIT_USAGE
+
+    # 4. Call the provider and print the narrative. Advisory only: exit 0 on a
+    #    successful call regardless of what the report said -- the gate is scan's job.
+    try:
+        response = explain_report(report, settings, question=args.question)
+    except AIError as exc:
+        err.write(f"permtrail: AI request failed: {exc}\n")
+        return EXIT_USAGE
+
+    out.write(response.text.rstrip("\n") + "\n")
+    err.write(f"\n-- generated by {response.provider}/{response.model}; verify against the report above --\n")
+    return EXIT_OK
+
+
 def main(
     argv: Sequence[str] | None = None,
     out: TextIO | None = None,
@@ -939,6 +1084,8 @@ def main(
             return cmd_graph(args, out, err)
         if args.command == "rules":
             return cmd_rules(args, out, err)
+        if args.command == "explain":
+            return cmd_explain(args, out, err)
         if args.command == "version":
             out.write(f"permtrail {__version__}\n")
             return EXIT_OK

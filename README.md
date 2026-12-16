@@ -7,17 +7,28 @@ manifests and tells you who can become cluster-admin, and how.**
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/downloads/)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-green)](LICENSE)
 
-Permtrail is **offline**. It reads files — a manifest directory, `helm template`
-output, or a `kubectl get -o yaml` export. It never uses a kubeconfig, never
-calls an API server, and makes no network request at scan time. That is both a
-safety property and the reason its output is deterministic enough to gate a
-merge on.
+Permtrail's analysis is **offline**. It reads files — a manifest directory, `helm
+template` output, or a `kubectl get -o yaml` export. It never uses a kubeconfig,
+never calls an API server, and makes no network request while it analyses. That
+is both a safety property and the reason its output is deterministic enough to
+gate a merge on.
+
+> There is exactly one networked, opt-in command — [`permtrail explain`](docs/AI_ANALYSIS.md) —
+> which can narrate a finished report through an AI provider *you* configure and
+> approve. It is off unless you run it, it talks to that provider and never to
+> your cluster, and it never changes a finding, the score or the exit code. The
+> scan engine stays offline; a test proves `explain` is the only code that can
+> open a socket.
 
 <p align="center">
   <img src="docs/images/linter-vs-graph.svg" alt="Left: a per-resource linter reports seven disconnected warnings. Right: Permtrail reports one connected path from a CI ServiceAccount to cluster-admin, with every step labeled." width="100%">
 </p>
 
 <p align="center"><em>Same cluster. A linter sees seven disconnected warnings; Permtrail sees the one sentence that matters.</em></p>
+
+<p align="center">
+  <img src="docs/images/demo.svg" alt="Animated terminal: permtrail paths traces a ServiceAccount to cluster-admin in four steps, each with a plain-English reason and file:line evidence." width="100%">
+</p>
 
 ---
 
@@ -121,7 +132,7 @@ The chain in the diagram above comes from
 [`tests/fixtures/chain/`](tests/fixtures/chain/chain.yaml), a fixture you can
 scan yourself. Here is the real output of `permtrail paths` against it:
 
-<img src="docs/images/terminal-paths.svg" alt="Terminal output of permtrail paths showing the four-step chain with a justification and file:line evidence for every edge" width="100%">
+<img src="docs/images/screenshot-paths.png" alt="Terminal screenshot of permtrail paths showing the four-step chain with a justification and file:line evidence for every edge" width="100%">
 
 Read as prose:
 
@@ -150,7 +161,33 @@ now states the prevention outcome as a *computed* result, not a guess.
 
 The full JSON, HTML and SARIF for this scan are committed under
 [`docs/samples/`](docs/samples/) — open
-[`chain-report.html`](docs/samples/chain-report.html) in a browser.
+[`chain-report.html`](docs/samples/chain-report.html) in a browser. Here is that
+HTML report:
+
+<p align="center">
+  <img src="docs/images/report-html.png" alt="Permtrail's self-contained HTML report: posture score 59/100, the headline path, and each escalation path drawn as a node diagram with a per-edge justification and file:line evidence" width="100%">
+</p>
+
+---
+
+## Proven against a live cluster
+
+The claim at the heart of the tool — "this identity can really do this" — is
+checked against Kubernetes' own authorizer, not asserted. The harness
+[`tools/validate_against_cluster.sh`](tools/validate_against_cluster.sh) applies
+the fixtures to a throwaway cluster and, for every edge Permtrail reports, asks
+`kubectl auth can-i` whether it truly holds — and whether the safe neighbour is
+truly denied. **25 checks, 0 failures:**
+
+<p align="center">
+  <img src="docs/images/live-validation.png" alt="Terminal output: 25 authorization checks pass against a live k3s cluster, covering the four-step chain, the conformance suite, the safe-neighbour denials, the namespace scope boundary, and the MEDIUM-confidence calibration" width="100%">
+</p>
+
+It even confirms the *calibration*: the final hop is marked MEDIUM because the
+account lacks the `bind` verb, and a server-side dry-run (which creates nothing)
+shows the API server really does block it with *"attempting to grant RBAC
+permissions not currently held."* Reproduce it on kind, minikube or k3s in two
+minutes — full method in [`docs/VALIDATION.md`](docs/VALIDATION.md).
 
 ---
 
@@ -316,8 +353,15 @@ permtrail diff <baseline> <candidate> [--fail-on-new-path] [--fail-on-new P0..P3
 permtrail fix <path> [--steps N] [--json]
 permtrail graph <path> --format {json,dot,bloodhound}
 permtrail rules list [--json]
+permtrail explain [REPORT.json] --provider {openai,anthropic,gemini,openrouter,azure}
+                                    [--model M] [--base-url URL] [--question Q] [--yes]
 permtrail version
 ```
+
+`permtrail explain` is the optional, opt-in AI narration of a report — see
+[AI analysis](docs/AI_ANALYSIS.md). It is the only command that uses the network,
+it talks to a provider you configure (never to a cluster), and it never changes a
+finding or an exit code.
 
 `scan`, `diff` and `rules` take `--config FILE`. Every command that reads manifests
 takes `--strict`, which exits `2` when a file did not parse or nothing was found,
@@ -557,8 +601,12 @@ guarantee below is enforced by a test in
 
 - **No code execution.** Safe YAML loader (no `!!python/object` RCE); an AST check
   bans `eval`/`exec`/`subprocess`; a payload test asserts nothing runs.
-- **No network, ever.** An AST check bans socket/HTTP/kubernetes imports, and a CI
-  job runs a full scan with sockets disabled.
+- **No network in the engine.** An AST check bans socket/HTTP/kubernetes imports
+  across the whole analysis engine, and a CI job runs a full scan with sockets
+  disabled. The one exception is the opt-in [`permtrail explain`](docs/AI_ANALYSIS.md)
+  command: a separate test proves it is the *only* code that can open a socket,
+  that it talks to an AI provider you configure and never to a cluster, and that a
+  scan never even imports it.
 - **Bounded resources.** 20 MB/file and 100k-file caps; a YAML alias bomb is
   verified bounded; deep nesting is caught as malformed, not a crash; regexes are
   proven non-backtracking.

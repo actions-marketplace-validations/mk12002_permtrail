@@ -58,12 +58,14 @@ nav:
   - Threat model: THREAT_MODEL.md
   - Benchmarks:
       - Evidence: benchmarks/index.md
+      - Live validation: VALIDATION.md
       - Calibration: CALIBRATION.md
       - Comparison: COMPARISON.md
   - OWASP K8s Top Ten: OWASP_KUBERNETES_MAPPING.md
   - Vision & non-goals: VISION.md
   - Prior art: PRIOR_ART.md
   - Configuration: CONFIGURATION.md
+  - AI analysis (opt-in): AI_ANALYSIS.md
   - CI recipes: CI_RECIPES.md
   - Research notes: research-notes/rbac-as-a-graph.md
   - Roadmap: ROADMAP.md

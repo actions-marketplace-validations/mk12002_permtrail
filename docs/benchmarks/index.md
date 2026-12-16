@@ -4,6 +4,17 @@ The claim "Permtrail finds escalation paths a linter can't" is only worth anythi
 with evidence. This is the evidence — reproducible, on real public software, with
 the method written down so anyone can re-run it.
 
+## Proven against a live authorizer
+
+Before any benchmark, the first question is whether Permtrail's model of "who can
+do what" is *correct*. It is checked against Kubernetes' own authorizer:
+[`tools/validate_against_cluster.sh`](https://github.com/mk12002/permtrail/blob/main/tools/validate_against_cluster.sh)
+applies the fixtures to a throwaway cluster and asks `kubectl auth can-i` about
+every edge Permtrail reports — **25 checks, 0 failures**, including the namespace
+scope boundary and the MEDIUM-confidence calibration (confirmed with a
+server-side dry-run that creates nothing). Full method and screenshot:
+**[VALIDATION.md](../VALIDATION.md)**.
+
 ## Conformance: every documented RBAC risk
 
 The [escalation conformance suite](https://github.com/mk12002/permtrail/tree/main/tests/fixtures/conformance)

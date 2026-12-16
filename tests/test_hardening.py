@@ -329,8 +329,15 @@ def test_redaction_regexes_are_not_catastrophic():
 
 def test_package_imports_nothing_that_opens_a_socket():
     """A focused re-assertion of the files-only guarantee, next to the other
-    hardening properties so it is read as one set."""
+    hardening properties so it is read as one set.
+
+    The analysis engine is covered here. The opt-in ``ai/`` layer -- the single,
+    isolated exception that powers ``permtrail explain`` -- is excluded, and
+    ``tests/test_ai.py`` proves it is the only networked code and that a scan
+    never imports it.
+    """
     import ast
+    import os
     import pathlib
 
     banned = {"socket", "http", "urllib", "requests", "httpx", "subprocess", "kubernetes"}
@@ -339,8 +346,11 @@ def test_package_imports_nothing_that_opens_a_socket():
     # Derive the package directory from the import, so this holds under any
     # layout (src/ or flat) and against whatever is actually installed.
     pkg = pathlib.Path(permtrail.__file__).resolve().parent
+    ai_marker = f"{os.sep}ai{os.sep}"
     offenders = []
     for module in pkg.rglob("*.py"):
+        if ai_marker in str(module):
+            continue
         tree = ast.parse(module.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):

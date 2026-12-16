@@ -39,20 +39,36 @@ for every step.
 - **Outputs:** canonical JSON, self-contained HTML (inline SVG, no JavaScript, no
   external requests), SARIF 2.1.0, Markdown for pull-request comments, and a graph
   export for BloodHound and Graphviz.
-- **Six commands:** `scan`, `paths`, `diff`, `fix`, `graph`, `rules`. `--fail-on P0..P3` and
-  `diff --fail-on-new-path` are the merge gates.
+- **Optional, opt-in AI narration.** `permtrail explain` turns a finished report
+  into a plain-English briefing using an AI provider *you* configure — OpenAI,
+  Anthropic, Gemini, OpenRouter, Azure, or any OpenAI-compatible endpoint
+  (including a local model). No vendor is baked in, no key ships, no dependency is
+  added. It is advisory only: it never changes a finding, the score, or the exit
+  code, and it is the only command that uses the network.
+- **Seven commands:** `scan`, `paths`, `diff`, `fix`, `graph`, `rules`, `explain`.
+  `--fail-on P0..P3` and `diff --fail-on-new-path` are the merge gates.
 
 ## Guarantees, enforced by tests
 
-- **Files only** — no kubeconfig, no API-server call, no network at scan time,
-  enforced by an AST check over the whole package plus a CI job that scans with
-  every socket blocked.
+- **The engine runs offline** — no kubeconfig, no API-server call, no network while
+  it analyses, enforced by an AST check over every engine module plus a CI job that
+  scans with every socket blocked. The one networked feature, the opt-in `explain`
+  command, is isolated in its own subpackage; a test proves it is the only code that
+  can open a socket, that it talks to an AI provider and never to a cluster, and
+  that a scan never even imports it.
 - **Never executes input** — no `eval`, `exec`, `compile`, `subprocess`.
 - **Secret values never read or emitted**, with output-side redaction as a second
   layer.
 - **Deterministic** — byte-identical output across runs, path ordering included.
 
 ## Evidence
+
+**Proven against a live Kubernetes authorizer.** Every edge Permtrail reports is
+cross-checked against `kubectl auth can-i` on a real cluster, and each safe-neighbour
+fixture is confirmed denied — **25 checks, all passing**, including the namespace
+scope boundary and the MEDIUM-confidence calibration (verified with a server-side
+dry-run that creates nothing). The check is scripted and runs in CI on every change.
+See [`docs/VALIDATION.md`](VALIDATION.md).
 
 A 22-case conformance suite covers the risks in the Kubernetes RBAC good-practices
 page, each with a safe neighbour that must stay silent.
@@ -69,6 +85,19 @@ pip install permtrail
 ```
 
 Requires Python 3.11+. One runtime dependency: `ruamel.yaml`.
+
+## Quickstart
+
+```bash
+# The question people actually ask:
+permtrail paths ./manifests --from ci-runner --to cluster-admin
+
+# Gate a merge: exit 1 if anything P2-or-worse exists
+permtrail scan ./manifests --fail-on P2
+
+# Reviewer's question: does this PR open a NEW route to cluster-admin?
+permtrail diff ./base ./pr --fail-on-new-path
+```
 
 ## Known limitations
 

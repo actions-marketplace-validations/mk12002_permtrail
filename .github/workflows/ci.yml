@@ -164,6 +164,35 @@ jobs:
           path: tests/fixtures/hardened
           fail-on: P3
 
+  live-validation:
+    name: validated against a live Kubernetes authorizer
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      # kind installed directly and checksum-verified, rather than via a
+      # third-party action, to keep the supply chain as tight as the rest of
+      # this workflow. Pins: kind v0.30.0, node image Kubernetes v1.34.0.
+      - name: Install kind (checksum-verified)
+        run: |
+          curl -fsSLo ./kind https://github.com/kubernetes-sigs/kind/releases/download/v0.30.0/kind-linux-amd64
+          echo "517ab7fc89ddeed5fa65abf71530d90648d9638ef0c4cde22c2c11f8097b8889  ./kind" | sha256sum -c -
+          chmod +x ./kind && sudo mv ./kind /usr/local/bin/kind
+
+      - name: Create a throwaway cluster
+        run: |
+          kind create cluster --name permtrail-ci --wait 120s \
+            --image "kindest/node:v1.34.0@sha256:7416a61b42b1662ca6ca89f02028ac133a309a2a30ba309614e8ec94d976dc5a"
+
+      # The proof: every edge Permtrail reports is checked against the API
+      # server's own authorizer, and every safe-neighbour fixture must be denied.
+      - name: Cross-check Permtrail against the authorizer
+        run: bash tools/validate_against_cluster.sh
+
+      - name: Tear down
+        if: always()
+        run: kind delete cluster --name permtrail-ci || true
+
   offline:
     name: offline guarantee (scan with no network)
     runs-on: ubuntu-latest

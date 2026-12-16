@@ -6,6 +6,34 @@ All notable changes to Permtrail are recorded here. The format follows
 
 ## [Unreleased]
 
+### Optional AI analysis (opt-in, provider-agnostic)
+
+- **New command `permtrail explain`** narrates a finished JSON report in plain
+  English — executive summary, the paths that matter, a prioritised fix list —
+  using an AI provider you configure. Supports OpenAI/ChatGPT, Anthropic, Google
+  Gemini, OpenRouter, Azure OpenAI, and any OpenAI-compatible endpoint (a local
+  Ollama/LM Studio/vLLM via `--base-url`). No vendor is baked in; there is no
+  default provider and no bundled key. See `docs/AI_ANALYSIS.md`.
+- **The engine stays offline.** The AI layer lives in an isolated `permtrail/ai/`
+  subpackage, the only code in Permtrail allowed to open a socket. It adds no
+  dependency (HTTP via the standard library). Tests prove no engine module imports
+  a network module and that a scan never imports the AI layer; `explain` is
+  advisory only and cannot change a finding, the posture score or the exit code.
+- **Safe by default.** `explain` is off unless you run it, it sends only a redacted
+  digest of the report (no raw manifests), it never contacts a cluster, and it
+  shows exactly what will be sent and asks before sending (`--yes` for CI). Keys
+  are named by environment variable, never passed on the command line.
+
+### Proven against a live Kubernetes authorizer
+
+- **`tools/validate_against_cluster.sh`** cross-checks every edge Permtrail reports
+  against `kubectl auth can-i` on a real cluster, and confirms each safe-neighbour
+  fixture is denied. 25 checks pass on k3s v1.31, including the namespace scope
+  boundary and the MEDIUM-confidence calibration (verified with a server-side
+  dry-run that creates nothing). See `docs/VALIDATION.md`.
+- Real screenshots of the HTML report, the `paths` output and the validation run
+  are committed under `docs/images/`.
+
 ### Renamed to Permtrail
 
 The project was called Bastion until December 2026. The package, command, import

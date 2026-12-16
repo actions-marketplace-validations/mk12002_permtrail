@@ -361,16 +361,31 @@ def _permtrail_modules():
     return modules
 
 
+def _core_modules():
+    """Every module except the opt-in AI layer.
+
+    The analysis engine -- parsers, graph, rules, scoring, emitters, the merge
+    gate -- must never touch a network. The ``ai/`` subpackage is the single,
+    isolated exception (``permtrail explain``), so the network ban is enforced
+    over everything *outside* it, and a separate test proves ``ai/`` is the only
+    networked code and that a scan never imports it.
+    """
+    import os
+
+    return [m for m in _permtrail_modules() if f"{os.sep}ai{os.sep}" not in str(m)]
+
+
 def test_permtrail_imports_nothing_that_can_reach_a_cluster_or_a_socket():
     """The files-only guarantee, enforced structurally rather than asserted.
 
     Checked on the parsed syntax tree, so prose in a docstring that *mentions*
-    kubeconfig does not trip it and a real import cannot hide behind one.
+    kubeconfig does not trip it and a real import cannot hide behind one. The
+    opt-in ``ai/`` layer is excluded here and covered by its own tests below.
     """
     import ast
 
     offenders: list[str] = []
-    for module in _permtrail_modules():
+    for module in _core_modules():
         tree = ast.parse(module.read_text(encoding="utf-8"), filename=str(module))
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
