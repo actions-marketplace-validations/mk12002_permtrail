@@ -20,8 +20,8 @@ the parts only a human with the accounts can do.
 
    The tag push triggers **`.github/workflows/release.yml`**, which builds the
    sdist + wheel, verifies the built wheel runs a full **offline** scan, checks
-   the tag matches the `pyproject` version, and publishes to PyPI via Trusted
-   Publishing. (One-time setup: register the trusted publisher at
+   the tag matches the `pyproject` version, publishes to PyPI via Trusted
+   Publishing, and pushes the container image to `ghcr.io/mk12002/bastion`. (One-time setup: register the trusted publisher at
    <https://pypi.org/manage/project/bastion-k8s/settings/publishing/>.)
 
 4. On GitHub, **Releases → Draft a new release**, choose the tag, and paste the

@@ -1,18 +1,18 @@
 """Command-line interface.
 
-Four commands, and one of them exists because it is the question people actually
-ask: ``bastion paths --from <subject> --to cluster-admin``. Everything routes
-through :mod:`bastion.core.engine`, so ``paths`` and ``scan`` can never disagree
-about the graph.
+The command that matters most is the question people actually ask: ``bastion
+paths --from <subject> --to cluster-admin``. Everything routes through
+:mod:`bastion.core.engine`, so no two commands can disagree about the graph.
 
-Exit codes: ``0`` clean (or below the gate), ``1`` the ``--fail-on`` threshold
-was met, ``2`` usage error, ``130`` interrupted.
+Exit codes: ``0`` clean (or below the gate), ``1`` a gate was tripped, ``2``
+usage or configuration error, or input ``--strict`` refuses, ``130`` interrupted.
 """
 
 from __future__ import annotations
 
 import argparse
 import contextlib
+import json
 import os
 import sys
 from collections.abc import Sequence
@@ -20,12 +20,23 @@ from pathlib import Path as FsPath
 from typing import TextIO
 
 from bastion import __version__
-from bastion.core import diff, engine
+from bastion.core import diff, engine, plan
+from bastion.core.config import (
+    Config,
+    ConfigError,
+    apply_suppressions,
+    load_config,
+    path_is_accepted,
+    report_date,
+)
 from bastion.core.graph import terminal_predicate_for
-from bastion.core.models import Finding, Path, Priority, Report
+from bastion.core.models import Finding, FixStep, Path, Priority, Report
+from bastion.emitters.graph_emitter import GRAPH_FORMATS, render_graph
 from bastion.emitters.html_emitter import render_html
 from bastion.emitters.json_emitter import headline_sentence, render_json
+from bastion.emitters.markdown_emitter import render_diff_markdown, render_markdown
 from bastion.emitters.sarif_emitter import render_sarif
+from bastion.parsers.loader import decode
 from bastion.rules import catalog
 from bastion.rules.context import AnalysisOptions
 
@@ -35,7 +46,10 @@ EXIT_USAGE = 2
 EXIT_INTERRUPT = 130
 
 DEFAULT_OUT_DIR = "bastion-report"
-FORMATS = ("json", "html", "sarif", "all")
+#: ``all`` is the three report files. Markdown is for comments, on request.
+REPORT_FORMATS = ("json", "html", "sarif")
+FORMATS = (*REPORT_FORMATS, "markdown", "all")
+DEFAULT_SCAN_FIX_STEPS = 3
 
 
 # --------------------------------------------------------------------------
@@ -202,6 +216,21 @@ def build_parser() -> argparse.ArgumentParser:
         help="exit 1 when a finding at or above this priority exists",
     )
     scan.add_argument("--max-depth", type=int, default=6, help="path search depth (default: 6)")
+    scan.add_argument(
+        "--baseline",
+        metavar="REPORT.json",
+        default=None,
+        help="an earlier JSON report; --fail-on then counts only findings that are new or worse",
+    )
+    scan.add_argument(
+        "--fix-plan",
+        type=int,
+        default=DEFAULT_SCAN_FIX_STEPS,
+        metavar="N",
+        help="suggest up to N bindings that close the most routes (default: 3, 0 to skip)",
+    )
+    _add_config_flag(scan)
+    _add_strict_flag(scan)
     _add_common_analysis_flags(scan)
     scan.add_argument("--quiet", action="store_true", help="only print errors and the gate result")
     scan.add_argument(
@@ -229,13 +258,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--to",
         dest="terminal",
         default="cluster-admin",
-        help="terminal: cluster-admin, node, secrets or any (default: cluster-admin)",
+        help="terminal: cluster-admin, node, secrets, cloud or any (default: cluster-admin)",
     )
     paths.add_argument("--max-depth", type=int, default=6, help="path search depth (default: 6)")
     paths.add_argument(
         "--alternates", type=int, default=2, help="alternate paths per terminal (default: 2)"
     )
     paths.add_argument("--json", action="store_true", help="emit the paths as JSON")
+    _add_strict_flag(paths)
     _add_common_analysis_flags(paths)
 
     diff = subparsers.add_parser(
@@ -249,28 +279,88 @@ def build_parser() -> argparse.ArgumentParser:
     diff.add_argument("baseline", help="the manifest tree as it is today (e.g. the base branch)")
     diff.add_argument("candidate", help="the manifest tree as it would be (e.g. the PR)")
     diff.add_argument("--max-depth", type=int, default=6, help="path search depth (default: 6)")
-    diff.add_argument("--json", action="store_true", help="emit the diff as JSON")
+    output = diff.add_mutually_exclusive_group()
+    output.add_argument("--json", action="store_true", help="emit the diff as JSON")
+    output.add_argument(
+        "--markdown", action="store_true", help="emit Markdown for a pull-request comment"
+    )
     diff.add_argument(
         "--fail-on-new",
         choices=[p.value for p in Priority],
         default=None,
-        help="exit 1 when the change introduces a finding at or above this priority",
+        help="exit 1 when a finding at or above this priority is new, or became that urgent",
     )
     diff.add_argument(
         "--fail-on-new-path",
         action="store_true",
         help="exit 1 when the change introduces any new path to a critical terminal",
     )
+    _add_config_flag(diff)
+    _add_strict_flag(diff)
     _add_common_analysis_flags(diff)
+
+    fix = subparsers.add_parser(
+        "fix",
+        help="find the fewest bindings that close the most escalation routes",
+        description=(
+            "Rank RBAC bindings by how many routes to a critical target each one closes. Every "
+            "figure is measured by running the analysis again without that binding. Nothing is "
+            "changed on disk."
+        ),
+    )
+    fix.add_argument("path", nargs="?", default=".", help="file or directory to scan (default: .)")
+    fix.add_argument(
+        "--steps",
+        type=int,
+        default=plan.DEFAULT_STEPS,
+        help=f"most bindings to suggest (default: {plan.DEFAULT_STEPS})",
+    )
+    fix.add_argument("--max-depth", type=int, default=6, help="path search depth (default: 6)")
+    fix.add_argument("--json", action="store_true", help="emit the plan as JSON")
+    _add_strict_flag(fix)
+    _add_common_analysis_flags(fix)
+
+    graph = subparsers.add_parser(
+        "graph",
+        help="export the privilege graph for other tools",
+        description="Write the whole privilege graph to stdout.",
+    )
+    graph.add_argument("path", nargs="?", default=".", help="file or directory to scan (default: .)")
+    graph.add_argument(
+        "--format",
+        choices=GRAPH_FORMATS,
+        default="json",
+        help="bloodhound (OpenGraph), dot (Graphviz) or json (default)",
+    )
+    _add_strict_flag(graph)
+    _add_common_analysis_flags(graph)
 
     rules = subparsers.add_parser("rules", help="print the rule catalog")
     rules.add_argument(
         "action", nargs="?", choices=["list"], default="list", help="only 'list' is supported"
     )
     rules.add_argument("--json", action="store_true", help="emit the catalog as JSON")
+    _add_config_flag(rules)
 
     subparsers.add_parser("version", help="print the version")
     return parser
+
+
+def _add_config_flag(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--config",
+        metavar="FILE",
+        default=None,
+        help="YAML file with suppressions and custom rules; never discovered automatically",
+    )
+
+
+def _add_strict_flag(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="exit 2 when a file could not be parsed or no Kubernetes resources were found",
+    )
 
 
 def _add_common_analysis_flags(parser: argparse.ArgumentParser) -> None:
@@ -311,11 +401,55 @@ def _analysis_options(args: argparse.Namespace) -> AnalysisOptions:
 # --------------------------------------------------------------------------
 
 
+def _config(args: argparse.Namespace) -> Config:
+    return load_config(FsPath(args.config)) if args.config else Config()
+
+
+def _refused(args: argparse.Namespace, report: Report, err: TextIO) -> bool:
+    """With --strict, input Bastion could not fully read is an error, not a pass."""
+    if not args.strict:
+        return False
+    if not report.stats.documents_parsed:
+        err.write(f"bastion: no Kubernetes resources found in {report.target}\n")
+        return True
+    if report.stats.documents_failed:
+        err.write(
+            f"bastion: {report.stats.documents_failed} file(s) in {report.target} could not be "
+            "parsed in full\n"
+        )
+        return True
+    return False
+
+
+def _load_baseline(path: FsPath) -> dict[str, Priority]:
+    """Fingerprint to priority, from an earlier ``--format json`` report."""
+    try:
+        document = json.loads(decode(path.read_bytes()))
+        known: dict[str, Priority] = {}
+        for finding in document["findings"]:
+            priority = Priority(finding["priority"])
+            previous = known.get(finding["fingerprint"], priority)
+            known[finding["fingerprint"]] = min(priority, previous, key=lambda p: p.rank)
+        return known
+    except OSError as exc:
+        raise ConfigError(f"baseline {path}: {exc.strerror or exc}") from exc
+    except (ValueError, KeyError, TypeError) as exc:
+        raise ConfigError(
+            f"baseline {path}: not a Bastion JSON report (create one with: bastion scan "
+            "<path> --format json)"
+        ) from exc
+
+
 def cmd_scan(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
     target = FsPath(args.path)
     if not target.exists():
         err.write(f"bastion: scan path does not exist: {target}\n")
         return EXIT_USAGE
+    if args.stdout and args.format == "all":
+        err.write("bastion: --stdout requires a single --format (not 'all')\n")
+        return EXIT_USAGE
+    config = _config(args)
+    known = _load_baseline(FsPath(args.baseline)) if args.baseline else {}
 
     style = Style(out)
     result = engine.scan(
@@ -323,36 +457,69 @@ def cmd_scan(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
             target=target,
             analysis=_analysis_options(args),
             respect_gitignore=not args.no_gitignore,
+            custom_rules=config.rules,
         )
     )
     report = result.report
+    report.fix_plan = plan.build_fix_plan(result, max(0, args.fix_plan))
+    apply_suppressions(report, config.suppressions)
 
-    formats = ("json", "html", "sarif") if args.format == "all" else (args.format,)
+    formats = REPORT_FORMATS if args.format == "all" else (args.format,)
 
     if args.stdout:
-        if len(formats) != 1:
-            err.write("bastion: --stdout requires a single --format (not 'all')\n")
-            return EXIT_USAGE
         out.write(_render(formats[0], report))
+        if not args.quiet:
+            for warning in report.warnings:
+                err.write(f"warning: {warning}\n")
     else:
         out_dir = FsPath(args.out)
-        out_dir.mkdir(parents=True, exist_ok=True)
         written = []
-        for fmt in formats:
-            destination = out_dir / f"bastion-report.{_suffix(fmt)}"
-            destination.write_text(_render(fmt, report), encoding="utf-8")
-            written.append(destination)
+        try:
+            out_dir.mkdir(parents=True, exist_ok=True)
+            for fmt in formats:
+                destination = out_dir / f"bastion-report.{_suffix(fmt)}"
+                destination.write_text(_render(fmt, report), encoding="utf-8")
+                written.append(destination)
+        except OSError as exc:
+            err.write(f"bastion: cannot write reports to {out_dir}: {exc.strerror or exc}\n")
+            return EXIT_USAGE
         if not args.quiet:
             _print_summary(report, style, out)
             _print_top_paths(report, style, out)
+            _print_fix_plan(report.fix_plan, style, out)
             _print_findings(report, style, out)
+            if report.suppressed:
+                out.write(
+                    style.dim(f"{len(report.suppressed)} finding(s) suppressed by {args.config}\n")
+                )
             for warning in report.warnings:
                 out.write(style.yellow(f"warning: {warning}\n"))
             out.write("\nWrote:\n")
             for destination in written:
                 out.write(f"  {destination}\n")
 
-    return _gate(report, args.fail_on, style, out, err, quiet=args.quiet)
+    if _refused(args, report, err):
+        return EXIT_USAGE
+    quiet = args.quiet or args.stdout
+    return _gate(report, args.fail_on, style, out, err, quiet=quiet, known=known)
+
+
+def _print_fix_plan(steps: list[FixStep], style: Style, out: TextIO) -> None:
+    if not steps:
+        return
+    total = steps[0].routes_closed + steps[0].routes_remaining
+    out.write(f"\n{style.bold('Where to start')} ({total} distinct route(s) to a critical target)\n")
+    for index, step in enumerate(steps, start=1):
+        out.write(
+            f"  {style.bold(str(index) + '.')} {style.bold(step.binding)}  "
+            f"{style.dim(step.evidence.location())}\n"
+            f"     gives {step.role} to {', '.join(step.subjects)}\n"
+            f"     without it: {style.green(str(step.routes_closed) + ' route(s) closed')}, "
+            f"{step.routes_remaining} left, posture {step.score_after}/100\n"
+        )
+    out.write(
+        style.dim("  Measured by re-analysis. Narrow the role where the subject still needs some of it.\n")
+    )
 
 
 def _print_top_paths(report: Report, style: Style, out: TextIO, limit: int = 3) -> None:
@@ -365,11 +532,16 @@ def _print_top_paths(report: Report, style: Style, out: TextIO, limit: int = 3) 
 
 
 def _suffix(fmt: str) -> str:
-    return {"json": "json", "html": "html", "sarif": "sarif.json"}[fmt]
+    return {"json": "json", "html": "html", "sarif": "sarif.json", "markdown": "md"}[fmt]
 
 
 def _render(fmt: str, report: Report) -> str:
-    return {"json": render_json, "html": render_html, "sarif": render_sarif}[fmt](report)
+    return {
+        "json": render_json,
+        "html": render_html,
+        "sarif": render_sarif,
+        "markdown": render_markdown,
+    }[fmt](report)
 
 
 def _gate(
@@ -379,14 +551,22 @@ def _gate(
     out: TextIO,
     err: TextIO,
     quiet: bool = False,
+    known: dict[str, Priority] | None = None,
 ) -> int:
     if not fail_on:
         return EXIT_OK
     threshold = Priority(fail_on)
-    tripping: list[Finding] = [f for f in report.findings if f.priority.rank <= threshold.rank]
+    known = known or {}
+    tripping: list[Finding] = [
+        f
+        for f in report.findings
+        if f.priority.rank <= threshold.rank
+        and not (f.fingerprint in known and known[f.fingerprint].rank <= f.priority.rank)
+    ]
     if not tripping:
         if not quiet:
-            out.write(style.green(f"\nGate passed: no findings at or above {threshold.value}.\n"))
+            new = "new or worsened " if known else ""
+            out.write(style.green(f"\nGate passed: no {new}findings at or above {threshold.value}.\n"))
         return EXIT_OK
     err.write(
         style.red(
@@ -419,6 +599,8 @@ def cmd_paths(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
     result = engine.scan(
         engine.ScanOptions(target=target, analysis=_analysis_options(args))
     )
+    if _refused(args, result.report, err):
+        return EXIT_USAGE
     paths = engine.query_paths(
         result,
         source=args.source,
@@ -428,10 +610,8 @@ def cmd_paths(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
     )
 
     if args.json:
-        import json as _json
-
         out.write(
-            _json.dumps(
+            json.dumps(
                 {
                     "target": result.report.target,
                     "from": args.source,
@@ -493,19 +673,43 @@ def cmd_diff(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
             err.write(f"bastion: {label} path does not exist: {path}\n")
             return EXIT_USAGE
 
+    config = _config(args)
     style = Style(out)
-    options = _analysis_options(args)
-    baseline = engine.scan(engine.ScanOptions(target=baseline_path, analysis=options)).report
-    candidate = engine.scan(engine.ScanOptions(target=candidate_path, analysis=options)).report
-    result = diff.compare(baseline, candidate)
+    baseline, candidate = (
+        engine.scan(
+            engine.ScanOptions(
+                target=path, analysis=_analysis_options(args), custom_rules=config.rules
+            )
+        )
+        for path in (baseline_path, candidate_path)
+    )
+    for scanned in (baseline, candidate):
+        apply_suppressions(scanned.report, config.suppressions)
+    result = diff.compare(
+        baseline.report,
+        candidate.report,
+        baseline_graph=baseline.graph,
+        candidate_graph=candidate.graph,
+    )
+    today = report_date(candidate.report)
+    result.accepted_paths = [
+        p for p in result.introduced_paths if path_is_accepted(p, config.suppressions, today)
+    ]
+    accepted = {p.id for p in result.accepted_paths}
+    result.introduced_paths = [p for p in result.introduced_paths if p.id not in accepted]
 
     if args.json:
-        import json as _json
-
-        out.write(_json.dumps(result.to_dict(), indent=2, ensure_ascii=False) + "\n")
+        out.write(json.dumps(result.to_dict(), indent=2, ensure_ascii=False) + "\n")
+    elif args.markdown:
+        out.write(render_diff_markdown(result))
     else:
         _print_diff(result, style, out)
+    for side, scanned in (("baseline", baseline), ("candidate", candidate)):
+        for warning in scanned.report.warnings:
+            err.write(f"warning ({side}): {warning}\n")
 
+    if _refused(args, baseline.report, err) or _refused(args, candidate.report, err):
+        return EXIT_USAGE
     if args.fail_on_new_path and result.introduced_critical_paths:
         err.write(
             style.red(
@@ -516,13 +720,11 @@ def cmd_diff(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
         return EXIT_GATE
     if args.fail_on_new:
         threshold = Priority(args.fail_on_new)
-        tripping = [
-            f for f in result.introduced_findings if f.priority.rank <= threshold.rank
-        ]
+        tripping = result.tripping(threshold)
         if tripping:
             err.write(
                 style.red(
-                    f"\nGate failed: {len(tripping)} new finding(s) at or above "
+                    f"\nGate failed: {len(tripping)} new or worsened finding(s) at or above "
                     f"{threshold.value}.\n"
                 )
             )
@@ -570,6 +772,19 @@ def _print_diff(result: diff.DiffReport, style: Style, out: TextIO) -> None:
                 f"{finding.resource_kind} {namespace}/{finding.resource_name}\n"
                 f"     {style.dim(finding.evidence.location())}  {finding.title}\n"
             )
+    if result.worsened_findings:
+        out.write(
+            f"\n{style.bold('More urgent than before')} ({len(result.worsened_findings)})\n"
+        )
+        for before, finding in result.worsened_findings[:15]:
+            namespace = finding.resource_namespace or "cluster"
+            out.write(
+                f"  {before.value} -> {style.priority(finding.priority)} "
+                f"{style.bold(finding.rule_id)} {finding.resource_kind} "
+                f"{namespace}/{finding.resource_name}\n"
+            )
+    if result.accepted_paths:
+        out.write(f"\n{len(result.accepted_paths)} new path(s) accepted by configuration\n")
     if result.resolved_paths or result.resolved_findings:
         out.write(
             f"\n{style.green('Resolved')}: {len(result.resolved_paths)} path(s), "
@@ -583,12 +798,53 @@ def _print_diff(result: diff.DiffReport, style: Style, out: TextIO) -> None:
     )
 
 
-def cmd_rules(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
+def cmd_fix(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
+    target = FsPath(args.path)
+    if not target.exists():
+        err.write(f"bastion: scan path does not exist: {target}\n")
+        return EXIT_USAGE
+    result = engine.scan(engine.ScanOptions(target=target, analysis=_analysis_options(args)))
+    if _refused(args, result.report, err):
+        return EXIT_USAGE
+    steps = plan.build_fix_plan(result, max(1, args.steps))
     if args.json:
-        import json as _json
+        document = {
+            "schema": "bastion-fix-plan/1",
+            "target": result.report.target,
+            "postureScore": result.report.posture_score,
+            "steps": [s.to_dict() for s in steps],
+        }
+        out.write(json.dumps(document, indent=2, ensure_ascii=False) + "\n")
+    elif steps:
+        _print_fix_plan(steps, Style(out), out)
+    elif result.report.critical_paths():
+        out.write("\nEscalation paths exist, but removing any single binding closes none of them.\n")
+    else:
+        out.write("\nNo escalation path to a critical target, so there is nothing to plan.\n")
+    return EXIT_OK
 
+
+def cmd_graph(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
+    target = FsPath(args.path)
+    if not target.exists():
+        err.write(f"bastion: scan path does not exist: {target}\n")
+        return EXIT_USAGE
+    result = engine.scan(engine.ScanOptions(target=target, analysis=_analysis_options(args)))
+    if _refused(args, result.report, err):
+        return EXIT_USAGE
+    out.write(render_graph(result.graph, args.format))
+    return EXIT_OK
+
+
+def cmd_rules(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
+    specs_by_family = {k: list(v) for k, v in catalog.rules_by_family().items()}
+    custom = [rule.spec for rule in _config(args).rules]
+    if custom:
+        specs_by_family["custom"] = custom
+    all_specs = [*catalog.ALL_RULES, *custom]
+    if args.json:
         out.write(
-            _json.dumps(
+            json.dumps(
                 [
                     {
                         "id": spec.id,
@@ -600,7 +856,7 @@ def cmd_rules(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
                         "remediation": spec.remediation,
                         "falsePositiveNote": spec.false_positive_note,
                     }
-                    for spec in catalog.ALL_RULES
+                    for spec in all_specs
                 ],
                 indent=2,
                 ensure_ascii=False,
@@ -610,8 +866,8 @@ def cmd_rules(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
         return EXIT_OK
 
     style = Style(out)
-    out.write(f"\n{style.bold('Bastion rule catalog')} ({len(catalog.ALL_RULES)} rules)\n")
-    for family, specs in catalog.rules_by_family().items():
+    out.write(f"\n{style.bold('Bastion rule catalog')} ({len(all_specs)} rules)\n")
+    for family, specs in specs_by_family.items():
         out.write(f"\n{style.bold(catalog.FAMILY_TITLES.get(family, family))}\n")
         for spec in specs:
             out.write(
@@ -646,7 +902,12 @@ def _tolerate_narrow_encoding(stream: TextIO) -> None:
     if reconfigure is None:
         return
     with contextlib.suppress(ValueError, OSError):  # non-reconfigurable stream
-        reconfigure(errors="replace")
+        if stream.isatty():
+            reconfigure(errors="replace")
+        else:
+            # Redirected output is a file or a pipe, and JSON and SARIF are UTF-8
+            # whatever the console code page happens to be.
+            reconfigure(encoding="utf-8", errors="replace")
 
 
 def main(
@@ -672,11 +933,18 @@ def main(
             return cmd_paths(args, out, err)
         if args.command == "diff":
             return cmd_diff(args, out, err)
+        if args.command == "fix":
+            return cmd_fix(args, out, err)
+        if args.command == "graph":
+            return cmd_graph(args, out, err)
         if args.command == "rules":
             return cmd_rules(args, out, err)
         if args.command == "version":
             out.write(f"bastion {__version__}\n")
             return EXIT_OK
+    except ConfigError as exc:
+        err.write(f"bastion: {exc}\n")
+        return EXIT_USAGE
     except KeyboardInterrupt:  # pragma: no cover - interactive only
         err.write("\nbastion: interrupted\n")
         return EXIT_INTERRUPT

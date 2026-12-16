@@ -13,24 +13,33 @@ for every step.
 
 - **Privilege graph, in-house on the standard library.** Subjects, roles,
   workloads, namespaces, secrets, nodes, and a synthetic `CLUSTER_ADMIN`
-  terminal; deterministic, cycle-safe breadth-first pathfinding, bounded by
-  `--max-depth`, a per-terminal alternates cap, and a global expansion budget.
-- **34 rules across five families** — escalation (E1–E14), pod security (P1–P8),
-  isolation (N1–N3), hygiene (H1–H5), loader (L1–L2) — each carrying a
+  terminal. The shortest route from every subject to every target is always
+  found; a budget limits only how many alternates are listed.
+- **38 rules across six families** — escalation (E1–E16), boundary (X1, C1), pod
+  security (P1–P8), isolation (N1–N3), hygiene (H1–H5), loader (L1–L2) — each carrying a
   false-positive note and the exact rule/binding to delete.
+- **Knows what manifests leave out.** The rules of 31 built-in roles
+  (`cluster-admin`, `admin`, `edit` and the rest) and the groups the API server
+  assigns implicitly.
+- **A measured fix plan.** `bastion fix` ranks the bindings that close the most
+  routes, each verified by re-running the analysis without it.
+- **Paths that cross the boundary.** They can start at an internet-facing workload
+  and end at a cloud identity.
+- **Suppressions with reasons and expiry, custom rules in YAML, and baselines.**
 - **Admission-aware.** E2 (pod-creation → node breach) is silenced only by an
-  admission policy Bastion can *prove* blocks a privileged pod — a Kyverno policy
-  in `Enforce` mode targeting pod security (honouring `match`/`exclude`
-  namespaces), a Gatekeeper Constraint in `deny` mode, or a
+  admission policy Bastion can *prove* blocks privileged pods and `hostPath` mounts —
+  Kyverno policies in `Enforce` mode (honouring `match`/`exclude` namespaces),
+  Gatekeeper Constraints in `deny` mode, or a
   `pod-security.kubernetes.io/enforce` label.
 - **Path-aware scoring** and a saturating posture score (0–100) from a published,
   integer-only formula, printed in every report.
 - **Remediation synthesis.** Every escalation finding carries a labelled
   least-privilege suggestion — a narrowed rule for a wildcard or an
   un-`resourceNames`'d read, a removal for an RBAC write.
-- **Three outputs:** canonical JSON, self-contained HTML (inline SVG, no
-  JavaScript, no external requests), and SARIF 2.1.0.
-- **Four commands:** `scan`, `paths`, `diff`, `rules`. `--fail-on P0..P3` and
+- **Outputs:** canonical JSON, self-contained HTML (inline SVG, no JavaScript, no
+  external requests), SARIF 2.1.0, Markdown for pull-request comments, and a graph
+  export for BloodHound and Graphviz.
+- **Six commands:** `scan`, `paths`, `diff`, `fix`, `graph`, `rules`. `--fail-on P0..P3` and
   `diff --fail-on-new-path` are the merge gates.
 
 ## Guarantees, enforced by tests
@@ -45,8 +54,11 @@ for every step.
 
 ## Evidence
 
-Calibrated on **nine real public Helm charts** (374 rendered manifests): 210
-findings, 57 P0, 49 escalation paths, posture range 18–93. Head-to-head against
+A 22-case conformance suite covers the risks in the Kubernetes RBAC good-practices
+page, each with a safe neighbour that must stay silent.
+
+Calibrated against **nine real public Helm charts** (374 rendered manifests): 224
+findings, 65 P0, 72 escalation paths, posture range 13–93. Head-to-head against
 kube-score (0 RBAC findings) and checkov (RBAC lints, but 0 escalation *paths*).
 See [`docs/CALIBRATION.md`](CALIBRATION.md) and [`docs/COMPARISON.md`](COMPARISON.md).
 

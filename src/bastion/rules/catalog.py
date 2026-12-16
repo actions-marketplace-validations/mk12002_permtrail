@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from bastion.core.models import Confidence, Evidence, Finding, NodeRef, Severity
+from bastion.core.models import Confidence, Evidence, Finding, NodeRef, Priority, Severity
 
 
 @dataclass(frozen=True)
@@ -40,6 +40,7 @@ class RuleSpec:
         remediation: str | None = None,
         node: NodeRef | None = None,
         cluster_scoped: bool = False,
+        base_priority: Priority | None = None,
         details: tuple[str, ...] = (),
     ) -> Finding:
         """Build a finding from this spec, overriding only what differs."""
@@ -56,6 +57,7 @@ class RuleSpec:
             remediation=remediation or self.remediation,
             node=node,
             cluster_scoped=cluster_scoped,
+            base_priority=base_priority,
             details=details,
         )
 
@@ -158,15 +160,15 @@ ESCALATION_RULES: tuple[RuleSpec, ...] = (
         "E6",
         "escalation",
         "Binding creation permits self-granted privilege",
-        "Creating RoleBindings or ClusterRoleBindings, or holding the bind or escalate verbs, "
-        "lets a subject attach an existing Role or ClusterRole to itself.",
+        "Creating or editing RoleBindings or ClusterRoleBindings, or holding the bind or "
+        "escalate verbs, lets a subject attach an existing Role or ClusterRole to itself.",
         Severity.CRITICAL,
         Confidence.HIGH,
         "Remove binding-creation rights from workload identities. Where an operator must "
         "manage RBAC, scope it to a namespace and audit the roles it can reference.",
         "Operators that legitimately manage RBAC will trip this. Kubernetes' "
         "privilege-escalation prevention blocks granting permissions the subject does not "
-        "already hold unless it also has the escalate verb. Bastion computes the part of that "
+        "already hold unless it also has the bind verb. Bastion computes the part of that "
         "check it can decide soundly - whether the subject already holds cluster-admin-equivalent "
         "permissions in the scanned manifests, which is exactly what a binding to cluster-admin "
         "would grant - and states the outcome as a computed result, HIGH when prevention does not "
@@ -219,14 +221,16 @@ ESCALATION_RULES: tuple[RuleSpec, ...] = (
         "nodes/proxy reaches the kubelet API",
         "The nodes/proxy subresource forwards requests to the kubelet on that node. The "
         "kubelet API can list every pod on the node, read their logs, and run commands inside "
-        "them - so this permission is equivalent to exec access on every workload scheduled "
+        "them. The get verb alone is enough: a WebSocket exec request starts as an HTTP GET, "
+        "which upstream treats as working as intended. So this permission is equivalent to exec access on every workload scheduled "
         "there, and to their ServiceAccount tokens.",
         Severity.CRITICAL,
         Confidence.HIGH,
         "Remove the nodes/proxy grant. Metrics collectors should scrape the metrics endpoint "
         "directly or use the metrics API rather than proxying through the kubelet.",
         "Some older monitoring stacks request it for kubelet metrics. Modern equivalents use "
-        "metrics.k8s.io and do not need it.",
+        "metrics.k8s.io, or the fine-grained nodes/metrics, nodes/stats and nodes/pods "
+        "subresources (stable since Kubernetes 1.36), and do not need it.",
     ),
     _spec(
         "E11",
@@ -245,9 +249,10 @@ ESCALATION_RULES: tuple[RuleSpec, ...] = (
     _spec(
         "E12",
         "escalation",
-        "Admission webhook control intercepts every API request",
+        "Admission control write intercepts every API request",
         "A MutatingWebhookConfiguration is consulted on every matching write to the API "
-        "server, and may rewrite the object. A subject that can create or modify one can read "
+        "server, and may rewrite the object; a MutatingAdmissionPolicy does the same from "
+        "inside the API server. A subject that can create or modify one can read "
         "every Secret as it is written and inject changes into any resource, including RBAC.",
         Severity.CRITICAL,
         Confidence.HIGH,
@@ -288,6 +293,39 @@ ESCALATION_RULES: tuple[RuleSpec, ...] = (
         "Storage operators create PersistentVolumes as their normal function. The escalation "
         "also requires the ability to schedule a pod that binds the volume, which Bastion "
         "checks for and states in the justification.",
+    ),
+    _spec(
+        "E15",
+        "escalation",
+        "Namespace label write can switch off pod security",
+        "Pod Security admission is configured by labels on the Namespace object. A subject that "
+        "can update or patch a Namespace can remove its enforce label, after which nothing "
+        "stops a privileged pod there.",
+        Severity.MEDIUM,
+        Confidence.HIGH,
+        "Remove update and patch on namespaces from workload identities, or back the label with "
+        "a cluster-wide Kyverno, Gatekeeper or ValidatingAdmissionPolicy rule that does not "
+        "depend on it.",
+        "Namespace provisioners and GitOps controllers hold this legitimately. Bastion derives a "
+        "path only when the same subject can also create pods in a namespace whose sole "
+        "pod-security control is that label; otherwise this is a lower-priority finding.",
+    ),
+    _spec(
+        "E16",
+        "escalation",
+        "Custom resource creation acts with a controller's permissions",
+        "Some custom resources are executed by their controller. A Tekton TaskRun or an Argo "
+        "Workflow becomes a pod running as a ServiceAccount the author names; an Argo CD "
+        "Application or a Flux Kustomization is applied with the GitOps controller's own "
+        "permissions, which are usually cluster-wide.",
+        Severity.HIGH,
+        Confidence.MEDIUM,
+        "Limit who can create these resources as carefully as you limit pod creation. For "
+        "GitOps, restrict the AppProject or set a tenant serviceAccountName rather than letting "
+        "the controller's own account apply tenant manifests.",
+        "Bastion does not read Argo CD AppProject restrictions, Flux tenancy settings or an "
+        "operator's own admission checks, any of which may already limit this. It fires only for "
+        "apiGroups the rule names explicitly, never for a wildcard.",
     ),
 )
 
@@ -423,8 +461,8 @@ ISOLATION_RULES: tuple[RuleSpec, ...] = (
         "N2",
         "isolation",
         "NetworkPolicy admits all traffic",
-        "An ingress rule with an empty or absent from clause admits every pod in the cluster, "
-        "which makes the policy's existence misleading rather than protective.",
+        "An ingress rule that names no source, or a source matching every namespace or every "
+        "address, admits every pod in the cluster, which makes the policy's existence misleading rather than protective.",
         Severity.MEDIUM,
         Confidence.HIGH,
         "Replace the empty selector with the specific podSelector or namespaceSelector the "
@@ -465,14 +503,16 @@ HYGIENE_RULES: tuple[RuleSpec, ...] = (
         "H2",
         "hygiene",
         "cluster-admin bound to a non-system subject",
-        "A binding to cluster-admin - or to any role granting * on * in all apiGroups - hands "
+        "A cluster-wide binding to cluster-admin - or to any role granting * on * in all apiGroups - hands "
         "the subject the entire cluster with no escalation required.",
         Severity.CRITICAL,
         Confidence.HIGH,
         "Replace with a role granting only the permissions the subject needs. If a human "
         "genuinely needs cluster-admin, bind it to a named user rather than to a workload "
         "identity.",
-        "Bootstrap and platform-team bindings will appear here and may be intentional. "
+        "Bootstrap and platform-team bindings will appear here and may be intentional. A "
+        "RoleBinding to cluster-admin confines it to one namespace and is reported at lower "
+        "priority. "
         "Intentional is not the same as safe.",
     ),
     _spec(
@@ -517,6 +557,43 @@ HYGIENE_RULES: tuple[RuleSpec, ...] = (
     ),
 )
 
+BOUNDARY_RULES: tuple[RuleSpec, ...] = (
+    _spec(
+        "X1",
+        "boundary",
+        "Internet-facing workload starts an escalation path",
+        "A workload reachable from outside the cluster - through a LoadBalancer or NodePort "
+        "Service, an Ingress or a Gateway route - is at the start of a path to cluster-admin, a "
+        "node or every Secret. The attacker needs no Kubernetes credential to begin, only a bug "
+        "in the application.",
+        Severity.HIGH,
+        Confidence.MEDIUM,
+        "Give the workload a ServiceAccount with no permissions it does not need, and set "
+        "automountServiceAccountToken: false if it does not call the Kubernetes API. Move "
+        "privileged work to a component that is not exposed.",
+        "Exposure is read from manifests. A LoadBalancer or NodePort may be private because of a "
+        "firewall or cloud setting Bastion cannot see. Load balancers annotated as internal are "
+        "not counted.",
+    ),
+    _spec(
+        "C1",
+        "boundary",
+        "Cloud identity reachable by another subject",
+        "The ServiceAccount is bound to a cloud IAM identity through workload identity (EKS "
+        "IRSA, GKE Workload Identity or Azure Workload Identity), and some other subject can "
+        "become it. The escalation path therefore continues out of the cluster and into the "
+        "cloud account.",
+        Severity.HIGH,
+        Confidence.MEDIUM,
+        "Close the path to this ServiceAccount, or move the workload to a namespace where nobody "
+        "else can create pods, exec, or mint tokens. Scope the cloud identity to the minimum it "
+        "needs.",
+        "Bastion sees the annotation, not the cloud side: the trust policy may not accept this "
+        "account, and the identity may hold very little. EKS Pod Identity associations live in "
+        "the AWS API and are not visible in manifests at all.",
+    ),
+)
+
 LOADER_RULES: tuple[RuleSpec, ...] = (
     _spec(
         "L1",
@@ -548,13 +625,20 @@ LOADER_RULES: tuple[RuleSpec, ...] = (
 )
 
 ALL_RULES: tuple[RuleSpec, ...] = (
-    ESCALATION_RULES + PODSEC_RULES + ISOLATION_RULES + HYGIENE_RULES + LOADER_RULES
+    ESCALATION_RULES
+    + BOUNDARY_RULES
+    + PODSEC_RULES
+    + ISOLATION_RULES
+    + HYGIENE_RULES
+    + LOADER_RULES
 )
 
 RULES_BY_ID: dict[str, RuleSpec] = {spec.id: spec for spec in ALL_RULES}
 
 FAMILY_TITLES: dict[str, str] = {
     "escalation": "Escalation (E) - permission-derived privilege escalation",
+    "boundary": "Boundary (X, C) - where a path enters and leaves the cluster",
+    "custom": "Custom - rules from your own configuration",
     "podsec": "Pod security (P) - dangerous pod and container configuration",
     "isolation": "Isolation (N) - network reachability between workloads",
     "hygiene": "Hygiene (H) - over-permission, dead config, unsafe defaults",

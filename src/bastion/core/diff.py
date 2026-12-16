@@ -17,7 +17,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from bastion.core.models import Finding, Path, Priority, Report
+from bastion.core.graph import PrivilegeGraph, is_critical_terminal
+from bastion.core.models import Finding, NodeType, Path, Priority, Report
 
 
 @dataclass
@@ -36,6 +37,10 @@ class DiffReport:
     introduced_findings: list[Finding] = field(default_factory=list)
     resolved_findings: list[Finding] = field(default_factory=list)
     unchanged_finding_count: int = 0
+    #: Present before and after, but more urgent now: (previous priority, finding).
+    worsened_findings: list[tuple[Priority, Finding]] = field(default_factory=list)
+    #: New paths covered by a suppression. Counted, so they are never invisible.
+    accepted_paths: list[Path] = field(default_factory=list)
 
     baseline_score: int = 100
     candidate_score: int = 100
@@ -60,8 +65,20 @@ class DiffReport:
         With no threshold, any newly introduced critical path or finding counts.
         """
         if threshold is None:
-            return bool(self.introduced_findings or self.introduced_critical_paths)
-        return any(f.priority.rank <= threshold.rank for f in self.introduced_findings)
+            return bool(
+                self.introduced_findings
+                or self.introduced_critical_paths
+                or self.worsened_findings
+            )
+        return bool(self.tripping(threshold))
+
+    def tripping(self, threshold: Priority) -> list[Finding]:
+        """Findings this change is responsible for at or above ``threshold``."""
+        candidates = self.introduced_findings + [f for _, f in self.worsened_findings]
+        return sorted(
+            (f for f in candidates if f.priority.rank <= threshold.rank),
+            key=lambda f: f.sort_key,
+        )
 
     def headline(self) -> str:
         """One sentence for a pull-request comment."""
@@ -75,10 +92,20 @@ class DiffReport:
             )
         worst = self.worst_introduced()
         if worst is not None:
+            routes = (
+                f"and {len(self.accepted_paths)} new escalation path(s) that your "
+                "configuration accepts."
+                if self.accepted_paths
+                else "but no new escalation path to a critical terminal."
+            )
             return (
                 f"This change introduces {len(self.introduced_findings)} new finding(s), "
-                f"the most serious at {worst.value}, but no new escalation path to a "
-                "critical terminal."
+                f"the most serious at {worst.value}, {routes}"
+            )
+        if self.worsened_findings:
+            return (
+                f"This change makes {len(self.worsened_findings)} existing finding(s) more "
+                "urgent, and introduces none."
             )
         if self.resolved_paths or self.resolved_findings:
             return (
@@ -107,25 +134,50 @@ class DiffReport:
                 "resolvedPathCount": len(self.resolved_paths),
                 "unchangedPathCount": self.unchanged_path_count,
                 "introducedFindingCount": len(self.introduced_findings),
+                "worsenedFindingCount": len(self.worsened_findings),
+                "acceptedPathCount": len(self.accepted_paths),
                 "resolvedFindingCount": len(self.resolved_findings),
                 "unchangedFindingCount": self.unchanged_finding_count,
                 "worstIntroducedPriority": worst.value if worst is not None else None,
             },
             "introducedPaths": [p.to_dict() for p in self.introduced_paths],
             "resolvedPaths": [p.to_dict() for p in self.resolved_paths],
+            "acceptedPaths": [p.to_dict() for p in self.accepted_paths],
+            "worsenedFindings": [
+                {"previousPriority": before.value, "finding": f.to_dict()}
+                for before, f in self.worsened_findings
+            ],
             "introducedFindings": [f.to_dict() for f in self.introduced_findings],
             "resolvedFindings": [f.to_dict() for f in self.resolved_findings],
         }
 
 
 def _is_critical(path: Path) -> bool:
-    from bastion.core.graph import is_critical_terminal
-
     return is_critical_terminal(path.terminal)
 
 
-def compare(baseline: Report, candidate: Report, timestamp: str | None = None) -> DiffReport:
-    """Compare two reports. Deterministic, and order-independent by construction."""
+def _edge_keys(graph: PrivilegeGraph) -> set[tuple[str, str, str]]:
+    return {(e.source.id, e.edge_type.value, e.target.id) for e in graph.edges()}
+
+
+def _walkable(path: Path, edges: set[tuple[str, str, str]]) -> bool:
+    return all((e.source.id, e.edge_type.value, e.target.id) in edges for e in path.edges)
+
+
+def compare(
+    baseline: Report,
+    candidate: Report,
+    timestamp: str | None = None,
+    *,
+    baseline_graph: PrivilegeGraph | None = None,
+    candidate_graph: PrivilegeGraph | None = None,
+) -> DiffReport:
+    """Compare two reports. Deterministic, and order-independent by construction.
+
+    Pass the graphs when you have them. A report lists only the first few
+    alternates per route, so closing one can promote a path that was always there
+    into the list; the graph is what shows it is not new.
+    """
     baseline.sort()
     candidate.sort()
 
@@ -136,12 +188,39 @@ def compare(baseline: Report, candidate: Report, timestamp: str | None = None) -
 
     introduced_paths = [candidate_paths[k] for k in sorted(candidate_paths.keys() - baseline_paths)]
     resolved_paths = [baseline_paths[k] for k in sorted(baseline_paths.keys() - candidate_paths)]
+    if baseline_graph is not None:
+        known = _edge_keys(baseline_graph)
+        # A workload is only a starting point while it is exposed, so one that had
+        # no path before is new even though every step of it already existed.
+        started = {p.source.id for p in baseline.paths}
+        introduced_paths = [
+            p
+            for p in introduced_paths
+            if not _walkable(p, known)
+            or (p.source.node_type is NodeType.WORKLOAD and p.source.id not in started)
+        ]
+    if candidate_graph is not None:
+        remaining = _edge_keys(candidate_graph)
+        started = {p.source.id for p in candidate.paths}
+        resolved_paths = [
+            p
+            for p in resolved_paths
+            if not _walkable(p, remaining)
+            or (p.source.node_type is NodeType.WORKLOAD and p.source.id not in started)
+        ]
     introduced_findings = [
         candidate_findings[k] for k in sorted(candidate_findings.keys() - baseline_findings)
     ]
     resolved_findings = [
         baseline_findings[k] for k in sorted(baseline_findings.keys() - candidate_findings)
     ]
+
+    worsened = [
+        (baseline_findings[k].priority, candidate_findings[k])
+        for k in sorted(candidate_findings.keys() & baseline_findings.keys())
+        if candidate_findings[k].priority.rank < baseline_findings[k].priority.rank
+    ]
+    worsened.sort(key=lambda pair: pair[1].sort_key)
 
     introduced_paths.sort(key=lambda p: p.sort_key)
     resolved_paths.sort(key=lambda p: p.sort_key)
@@ -155,7 +234,8 @@ def compare(baseline: Report, candidate: Report, timestamp: str | None = None) -
         version=candidate.version,
         introduced_paths=introduced_paths,
         resolved_paths=resolved_paths,
-        unchanged_path_count=len(candidate_paths.keys() & baseline_paths.keys()),
+        unchanged_path_count=len(candidate_paths) - len(introduced_paths),
+        worsened_findings=worsened,
         introduced_findings=introduced_findings,
         resolved_findings=resolved_findings,
         unchanged_finding_count=len(candidate_findings.keys() & baseline_findings.keys()),

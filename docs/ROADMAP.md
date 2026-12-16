@@ -19,10 +19,18 @@ review-time, files-only, explainable analyzer, and nothing here changes that.
 Kept short, so the ledger stays about what remains. See
 [CHANGELOG.md](https://github.com/mk12002/Bastion/blob/main/CHANGELOG.md) for detail.
 
+- **Built-in roles, implicit groups and undeclared accounts are resolved.** A binding
+  to `cluster-admin` or `edit` used to lead nowhere unless a manifest defined the
+  role. (`tests/test_conformance.py`.)
+- **Custom rules, suppressions and baselines.** See [CONFIGURATION.md](CONFIGURATION.md).
+- **The fix plan**, verified by re-analysis. (`tests/test_plan_and_outputs.py`.)
+- **Boundary rules X1 and C1**, and escalation rules E15 and E16.
+- **Path search keeps its guarantee at scale.** The shortest route is always found;
+  a budget limits only alternates.
 - **Admission detection now parses policy mode, target, and scope.** Rule E2 is
   silenced only by an admission policy Bastion can *prove* blocks a privileged
-  pod — a Kyverno policy in `Enforce` mode targeting pod security, a Gatekeeper
-  Constraint in `deny` mode, or a `pod-security.kubernetes.io/enforce` label.
+  pod and a `hostPath` mount — Kyverno policies in `Enforce` mode, Gatekeeper
+  Constraints in `deny` mode, or a `pod-security.kubernetes.io/enforce` label.
   Audit-mode and unrelated policies no longer create a false negative, and a
   Kyverno policy's `match`/`exclude` namespaces (and Gatekeeper
   `excludedNamespaces`) are honoured. (`tests/test_admission.py`.)
@@ -59,7 +67,7 @@ let the CI system do the checkout (it already has the credentials and the
 sandbox for it) and hand Bastion two directories:
 
 ```bash
-git worktree add /tmp/base "$GITHUB_BASE_REF"
+git fetch origin "$GITHUB_BASE_REF" && git worktree add /tmp/base FETCH_HEAD
 bastion diff /tmp/base . --fail-on-new-path
 ```
 
@@ -87,9 +95,9 @@ vs unrelated), and most of *scope* well. What remains:
 
 - Kyverno `match`/`exclude` **namespace lists** are now parsed, and a namespaced
   `Policy` is scoped to its own namespace. What is *not* resolved is a
-  label-based `namespaceSelector`: Bastion cannot map labels to concrete
-  namespaces offline, so such a rule is treated as covering an unknown set and
-  never establishes cluster-wide coverage — E2 keeps firing where coverage is
+  match on labels, resource names or the requesting user (in Kyverno or
+  Gatekeeper): that cannot be decided offline, so such a rule counts as covering
+  nothing — E2 keeps firing where coverage is
   unproven (the false-negative-safe direction).
 - A native `ValidatingAdmissionPolicy` (CEL) plus its `Deny` binding is **not**
   evaluated — the CEL expression is not interpreted — so a cluster relying
@@ -114,7 +122,8 @@ when only one half of the pair is present in the input.
 
 For E6 (binding creation) and E7 (role modification), the Kubernetes API server
 refuses to grant permissions the subject does not already hold unless the
-subject also has the `escalate` verb. Bastion now **computes** the part it can
+subject also has the `bind` verb (for bindings) or the `escalate` verb (for
+roles). Bastion tracks the two separately. Bastion now **computes** the part it can
 decide soundly: whether the subject already holds cluster-admin-equivalent
 permissions (`*`/`*`/`*`) in the scanned manifests. For a binding that reaches
 cluster-admin those *are* the permissions at stake, so the prevention outcome is
@@ -151,14 +160,26 @@ stays a suggestion clearly labelled "a starting point, not a drop-in," never an
 auto-applied change. Closing the gap fully means modelling observed usage, which
 is a live-data problem outside the offline boundary.
 
-### A user-editable rule language
+### Custom rules that add edges
 
-Rules E1–E14, P1–P8, N1–N3 and H1–H5 are Python functions over the graph. This
-is fast and precise but not extensible without a code change. A declarative rule
-form (Rego, or a small purpose-built matcher DSL) would let an operator add an
-organisation-specific rule without forking. The design constraint is that it
-must stay offline and non-executing — a Rego evaluator embedded in-process, not
-a shell-out.
+[Custom rules](CONFIGURATION.md) match permissions and report findings. They cannot
+add an edge to the graph, so an organisation's own operator cannot yet be taught
+to Bastion the way E16 knows Tekton and Argo CD.
+
+### Deeper cloud and GitOps context
+
+C1 stops at the cloud identity's name. E16 does not read Argo CD AppProject
+restrictions or Flux tenancy settings, which can make its finding less serious
+than reported. EKS Pod Identity associations are not in manifests at all.
+
+### A browser demo
+
+The engine is pure Python with one dependency, so it could run in a browser and let
+people paste a manifest without installing anything. Not built.
+
+### A tree-wide formatter
+
+The code is linted but not uniformly formatted, so CI does not check formatting.
 
 ### General permission-delta computation for E6/E7
 
@@ -174,12 +195,13 @@ before it ships, because a wrong delta suppresses a real finding.
 
 - **The calibration corpus is nine charts.** Real-world false-positive rates are
   characterised on nine public Helm charts (see [CALIBRATION.md](CALIBRATION.md)),
-  re-run 2026-08 on the mode-parsing admission engine. Nine charts is enough to
+  last run in December 2026. The findings were counted but not audited by hand. Nine charts is enough to
   have found three real bugs but not to publish a rate; the corpus should grow.
 - **The checkov head-to-head is done** on the same corpus
   ([COMPARISON.md](COMPARISON.md)) — checkov scans 405 resources / 366 failed
   checks, ~58 RBAC-relevant, and zero escalation *paths*. What remains is
-  breadth: more tools (Trivy, Kubescape) on the same corpus.
+  breadth: kubesplaining and kube-chainsaw first, because they are the closest, then
+  Trivy and Kubescape.
 - **Re-running calibration needs `helm` and network**, which the offline scan
   environment deliberately lacks; it is a maintainer task run outside CI.
 

@@ -1,5 +1,9 @@
 # Head-to-head: Bastion vs kube-score vs checkov
 
+This page compares Bastion with per-resource linters. The tools closest to it,
+such as kubesplaining and kube-chainsaw, are discussed in
+[`PRIOR_ART.md`](PRIOR_ART.md) and have not been measured on this corpus.
+
 This is a reproducible comparison on identical input: nine real public Helm
 charts, rendered with `helm template`, scanned by each tool. It is written to be
 falsifiable — every number here can be regenerated with the commands shown.
@@ -27,8 +31,9 @@ checkov     -f    corpus/<chart>.yaml --framework kubernetes
 bastion scan      corpus/<chart>.yaml --format json
 ```
 
-Versions: helm 3.16.3, checkov 3.3.8 (re-run 2026-08), kube-score 1.20.0,
-Bastion 0.1.0. checkov must be pointed at input on the **same drive** as its
+Versions: checkov 3.3.8 and kube-score 1.20.0, both run in August 2026 on charts
+rendered with Helm 3.16.3. Bastion's numbers are from December 2026, on the same
+chart versions rendered with Helm 3.19.2; the other two tools were not re-run. checkov must be pointed at input on the **same drive** as its
 working directory — a cross-drive `relpath` raises before it scans (this is what
 produced the "0 resources" result in the earlier draft of this page; it was a
 tooling artefact, not a checkov limitation).
@@ -43,11 +48,11 @@ Across all nine charts:
 |---|---|---|---|
 | **kube-score** | 408 | **0** (no RBAC checks at all) | **0** |
 | **checkov** | 366 failed checks (405 resources) | ~58 RBAC-relevant | **0** (per-resource lints) |
-| **Bastion** | 210 | the whole tool | **49 paths** (70 escalation findings) |
+| **Bastion** | 224 | the whole tool | **72 paths** (86 escalation findings) |
 
 The distinction that matters is the last column. kube-score has no RBAC checks at
 all. checkov *does* — and they fire — but it reports each as a per-resource lint;
-neither tool resolves a **subject → cluster-admin chain**. Bastion found nineteen
+neither tool resolves a **subject → cluster-admin chain**. Bastion found 36
 paths in argo-cd alone, each a named identity, a terminal, and the binding in
 between.
 
@@ -71,12 +76,12 @@ the relationships between them.
 
 | Chart | kube-score findings | of which RBAC/escalation | Bastion escalation paths |
 |---|---|---|---|
-| argo-cd | 107 | 0 | 19 |
-| kube-prometheus-stack | 88 | 0 | 9 |
+| argo-cd | 107 | 0 | 36 |
+| kube-prometheus-stack | 88 | 0 | 10 |
 | kyverno | 70 | 0 | 7 |
-| cert-manager | 45 | 0 | 7 |
-| argo-workflows | 28 | 0 | 4 |
-| ingress-nginx | 27 | 0 | 2 |
+| cert-manager | 45 | 0 | 8 |
+| argo-workflows | 28 | 0 | 7 |
+| ingress-nginx | 27 | 0 | 3 |
 | grafana | 24 | 0 | 0 |
 | promtail | 10 | 0 | 1 |
 | prometheus-node-exporter | 9 | 0 | 0 |

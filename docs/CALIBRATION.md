@@ -1,10 +1,10 @@
 # Calibration
 
-> **Status: re-run 2026-08 on 9 real public Helm charts, with the mode-parsing
-> admission engine.** Bastion was run over 374 rendered manifests from
-> widely-used charts. The exercise surfaced three real bugs (all fixed and
-> regression-tested), and this table is the current, reproducible result.
-> Reproduce with `tools/calibrate.py` (procedure at the end of this page).
+> **Status: re-run December 2026 on 9 real public Helm charts, with the current
+> engine.** 374 rendered manifests, the same charts and versions as the August 2026
+> run, so the two are directly comparable. Reproduce with `tools/calibrate.py`
+> (procedure at the end of this page). The findings have been counted, not audited
+> one by one: no false-positive rate is claimed.
 
 A rule set that has only ever seen its own fixtures is tuned to its own
 fixtures. Fixtures prove a rule *can* fire correctly; only real charts show
@@ -12,8 +12,8 @@ whether it fires *too often* — or, worse, silently fails to fire at all.
 
 ## Results
 
-Chart versions rendered (`helm template`, no `--include-crds` except cert-manager
-which needs its CRDs to be analysable):
+Rendered with Helm 3.19.2 and default values, each in a namespace named after the
+chart. cert-manager also sets `crds.enabled=true`:
 
 | Chart | Chart ver | App ver |
 |---|---|---|
@@ -29,16 +29,16 @@ which needs its CRDs to be analysable):
 
 | Chart | Docs | Findings | P0 | Paths | Posture | Time |
 |---|---|---|---|---|---|---|
-| argo-cd | 59 | 67 | 15 | 19 | 18 | 3.2s |
-| kube-prometheus-stack | 122 | 34 | 8 | 9 | 25 | 0.6s |
-| kyverno | 80 | 36 | 10 | 7 | 27 | 5.8s |
-| cert-manager | 50 | 21 | 11 | 7 | 26 | 1.3s |
-| argo-workflows | 25 | 15 | 8 | 4 | 35 | 0.1s |
-| ingress-nginx | 18 | 12 | 4 | 2 | 46 | 0.1s |
+| argo-cd | 59 | 79 | 24 | 36 | 13 | 3.5s |
+| kube-prometheus-stack | 122 | 35 | 9 | 10 | 24 | 0.6s |
+| cert-manager | 50 | 21 | 11 | 8 | 25 | 1.2s |
+| argo-workflows | 25 | 17 | 7 | 7 | 31 | 0.1s |
+| kyverno | 80 | 34 | 8 | 7 | 29 | 6.2s |
+| ingress-nginx | 18 | 13 | 5 | 3 | 39 | 0.1s |
 | promtail | 5 | 8 | 1 | 1 | 61 | 0.0s |
 | prometheus-node-exporter | 3 | 8 | 0 | 0 | 88 | 0.0s |
 | grafana | 12 | 9 | 0 | 0 | 93 | 0.0s |
-| **Total** | **374** | **210** | **57** | **49** | median **35** | max **5.8s** |
+| **Total** | **374** | **224** | **65** | **72** | median **31** | max **6.2s** |
 
 **Headline paths Bastion produced** (the demoable output — each is a real grant
 in the shipped chart, verifiable at the cited file:line):
@@ -54,19 +54,26 @@ in the shipped chart, verifiable at the cited file:line):
 - `argo-workflows/argo-workflows-server` → every Secret in the cluster.
 - `promtail/promtail` → the node (hostPath onto `/var/log`, plus `nodes/proxy`).
 
-### What the admission-parsing change did to these numbers
+### What changed since August 2026
 
-The engine that produced this table parses each admission policy's *mode* and
-*target*, so E2 (pod-creation → node breach) is silenced only by a policy that
-*provably* blocks a privileged pod — not by the mere presence of a Kyverno or
-Gatekeeper resource. Comparing against the previous presence-based run (368 docs,
-208 findings, 55 P0, 47 paths) on the same nine charts: findings 208 → **210**,
-P0 55 → **57**, critical paths 47 → **49**. The counts moved *up*, never down —
-the change is monotonic, and the small rise is E2 no longer being silenced by
-non-enforcing policy resources (mostly on `kyverno`, the one chart that ships
-them). The posture range (18–93) is unchanged. This is the calibration doing its
-job: a correctness fix showed up as *more* real findings, in the safe direction.
-Regression-tested in `tests/test_admission.py`.
+Same input, newer engine:
+
+| | August 2026 | December 2026 |
+|---|---|---|
+| Findings | 210 | 224 |
+| P0 | 57 | 65 |
+| Critical paths | 49 | 72 |
+| Posture (min, median, max) | 18, 35, 93 | 13, 31, 93 |
+
+Most of the increase is argo-cd (19 paths to 36) and argo-workflows (4 to 7). The
+new rule E16 fired 10 times, in three charts: creating an Argo CD Application, for
+example, acts with the controller's permissions. E1 now also knows that a pod can
+mount any Secret in its namespace. X1 fired once, on ingress-nginx, which is meant
+to be exposed. Kyverno went the other way, from 10 P0s to 8.
+
+More paths is not the same as better. These counts include alternate routes, so
+argo-cd's 36 paths are 12 distinct pairs of starting point and target. That is why
+the report leads with the fix plan: one binding accounts for 8 of those 12.
 
 ### Honest reading of these numbers
 
@@ -80,12 +87,12 @@ Regression-tested in `tests/test_admission.py`.
   the false-positive note on E11/E12 says so. The value is that Bastion *names
   and explains* them where a pod-hygiene linter is silent; whether to act is the
   operator's call.
-- **The posture range is healthy (18–93).** grafana and node-exporter, which
-  hold little RBAC, score 88–93; the RBAC-heavy operators score in the 20s. This
+- **The posture range is healthy (13–93).** grafana and node-exporter, which
+  hold little RBAC, score 88–93; the RBAC-heavy operators score between 13 and 31. This
   is the saturating-score fix working — before it, six of nine charts scored a
   flat, useless 0.
 - **Performance is fine.** The slowest scan (kyverno, 88k lines of CRDs) took
-  under 6s; nothing hit the traversal budget.
+  about 6s, nearly all of it parsing; nothing hit the traversal budget.
 
 ## Bugs this exercise found (all fixed, all regression-tested)
 
@@ -117,7 +124,7 @@ Regression-tested in `tests/test_admission.py`.
 Run on the same charts — see [`COMPARISON.md`](COMPARISON.md) for the full
 method and numbers. In one line: **kube-score produced 408 findings across the
 nine charts and not one was about RBAC or an escalation path**, because it lints
-pods one at a time. Bastion found 47 escalation paths on the same input.
+pods one at a time. Bastion found 72 escalation paths on the same input.
 
 ---
 
@@ -153,8 +160,8 @@ for chart in \
     ingress-nginx/ingress-nginx \
     prometheus-community/kube-prometheus-stack \
     jetstack/cert-manager \
-    bitnami/postgresql \
-    grafana/loki
+    argo/argo-cd \
+    grafana/grafana
 do
   name="${chart##*/}"
   helm template "$name" "$chart" --namespace "$name" > "/tmp/corpus/$name.yaml"
@@ -241,9 +248,9 @@ each chart is one a maintainer would want to know about**.
 
 1. What is the median posture score of a well-regarded chart? If it is 40, the
    score's dynamic range is wrong and the formula needs revisiting.
-2. Does the fan-out cap (25) ever change which shortest path is reported? It is
-   designed not to, and `test_fan_out_cap_does_not_change_the_shortest_path`
-   checks this on a fixture — but not at real scale.
+2. *Answered.* The fan-out cap (25) could hide a path when more than 25
+   ServiceAccounts shared a namespace. It now drops only accounts that hold no
+   permission leading anywhere, and the report says how many were omitted.
 3. How often does E2 fire where admission policy exists but is simply not in the
    scanned files? This is the assumption most likely to produce noise, and the
    strongest argument for parsing Kyverno and Gatekeeper policies properly.

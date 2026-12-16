@@ -26,7 +26,7 @@ any public disclosure. Coordinated disclosure is welcome and credited.
   manifest.
 - Unbounded resource use (memory/CPU/time) from a crafted input that a size or
   depth limit should have contained.
-- Injection into a generated report (HTML/SVG/JSON/SARIF) via attacker-controlled
+- Injection into a generated report (HTML/SVG/JSON/SARIF/Markdown) via attacker-controlled
   resource names.
 - A secret value from input surviving into any output.
 - A path in the scanned tree causing Bastion to read or write outside it.
@@ -51,7 +51,7 @@ Each is enforced by a test in
 | **No code execution from input** | Safe YAML loader (no `!!python/object`); AST check bans `eval`/`exec`/`subprocess`; a payload test asserts nothing runs |
 | **No network, ever** | AST check bans `socket`/`http`/`urllib`/`requests`/`kubernetes` imports; a CI job scans with sockets disabled |
 | **Bounded memory/CPU** | 20 MB per-file cap, 100k-file discovery cap, alias-bomb shown bounded, deep nesting caught as malformed, regexes proven non-backtracking |
-| **No report injection** | Every user value is HTML-escaped in HTML/SVG; JSON and SARIF unicode-escape `< > &` so they're safe even embedded in a web UI |
+| **No report injection** | Every user value is HTML-escaped in HTML/SVG; JSON and SARIF unicode-escape `< > &` so they're safe even embedded in a web UI; Markdown makes links, HTML and mentions inert |
 | **Secrets never leak** | Parsers never read Secret `data`/`stringData`; output is scrubbed of tokens and base64 blobs as a second layer |
 | **No path escape** | Directory symlinks not followed; non-regular files skipped; writes go only to the chosen `--out` directory; report paths are relative |
 

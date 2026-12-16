@@ -60,12 +60,12 @@ def n2_allow_all_policy(ctx: AnalysisContext) -> None:
                 resource_namespace=policy.namespace,
                 evidence=Evidence(policy.evidence.file, line, policy.evidence.resource_ref),
                 description=(
-                    f"NetworkPolicy {policy.namespace}/{policy.name} has an ingress rule with an "
-                    "empty or absent 'from' selector, which admits every pod in the cluster. The "
+                    f"NetworkPolicy {policy.namespace}/{policy.name} has an ingress rule whose "
+                    "'from' is absent or matches everything, which admits every pod in the cluster. The "
                     "policy's presence suggests isolation that is not there."
                 ),
                 details=(
-                    f"podSelector: {'all pods' if policy.selects_all_pods else policy.pod_selector}",
+                    f"podSelector: {'all pods' if policy.selects_all_pods else dict(policy.pod_selector.match_labels)}",
                 ),
             )
         )

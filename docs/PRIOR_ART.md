@@ -17,14 +17,34 @@ honestly: where a competitor is stronger, that is written down.
 | **[rbac-tool](https://github.com/alcideio/rbac-tool)** (Alcide / Rapid7) | Live cluster | Permission visualisation, policy generation | HTML graph, generated YAML | Apache-2.0 |
 | **[Trivy](https://trivy.dev/) / [Checkov](https://www.checkov.io/) / [kube-score](https://kube-score.com/)** | Manifests | Per-resource rule checks | SARIF / JSON / text | Apache-2.0 |
 | **[Kyverno](https://kyverno.io/) / [Gatekeeper](https://open-policy-agent.github.io/gatekeeper/)** | Live cluster (admission) | Policy enforcement | Admission decisions | Apache-2.0 |
+| **[kubesplaining](https://github.com/0hardik1/kubesplaining)** | Live cluster, or a saved snapshot | Multi-hop paths, 112 rules, snapshot diff | HTML / JSON / CSV / SARIF | Apache-2.0 |
+| **[kube-chainsaw](https://github.com/ugiordan/kube-chainsaw)** | Manifests or live cluster | Privilege chains, 31 rules, suppressions | SARIF / JSON / text | Apache-2.0 |
+| **[IceKube](https://github.com/ReversecLabs/IceKube)** | Live cluster | Attack graph in Neo4j | Cypher queries | see repository |
 | **Bastion** | **Manifests and exports, offline** | Privilege graph, explainable paths, cross-linkage | JSON / self-contained HTML+SVG / SARIF | Apache-2.0 |
 
 ---
 
 ## Where Bastion sits
 
-**The gap Bastion fills is the combination of three properties that no existing
-tool holds at once:**
+An earlier version of this page said no other tool combines offline analysis,
+explained paths and cross-linkage. That is no longer true, and
+**kubesplaining** is the reason: it works from a saved snapshot, finds multi-hop
+paths, and can diff two snapshots as a gate. It has more rules than Bastion, reads
+a live cluster directly, and understands EKS. If you audit running clusters,
+evaluate it first. rbac-police is now archived.
+
+What Bastion does differently:
+
+- **A measured fix plan.** `bastion fix` re-runs the analysis without each candidate
+  binding, so "closes 12 routes" is a result and not an estimate.
+- **Built for the pull request.** It compares two plain manifest trees, matches
+  findings by identity and not by line, and checks whether a "new" path was already
+  possible before reporting it.
+- **Byte-identical output** between runs, tested in CI.
+- **A small, checkable core.** One runtime dependency, and tests that forbid network
+  and process access in the package.
+
+The three ideas it was built on:
 
 1. **Offline and pre-merge.** KubeHound, rbac-police, KubiScan and rbac-tool all
    read a live cluster. That makes them audit tools: they tell you what is
@@ -52,11 +72,10 @@ public Helm charts (full method and numbers in [`COMPARISON.md`](COMPARISON.md))
 
 - **kube-score** produced 408 findings across the corpus and **zero** about RBAC
   or escalation paths — it lints pods one at a time.
-- **checkov** has genuine RBAC checks (`CKV2_K8S_1`–`6`), but in this testing its
-  Kubernetes parser reported on 0 resources for the rendered charts; even where
-  its checks fire, they are per-resource flags, not composed paths, and one fired
+- **checkov** has genuine RBAC checks and reported 366 failed checks, about 58 of
+  them RBAC-relevant. They are per-resource flags, not composed paths, and one fired
   a "reads all secrets" finding on a *namespaced* binding that cannot.
-- **Bastion** found 47 escalation paths across the same charts, resolving binding
+- **Bastion** found 72 escalation paths across the same charts, resolving binding
   scope correctly and explaining every edge.
 
 This is not "Bastion wins" — the tools answer different questions. It is evidence
@@ -70,10 +89,10 @@ that the question Bastion answers is one the others do not.
   taxonomy (kernel-module load, `nsenter`, `core_pattern` usermode-helper,
   `/var/log` symlink traversal) is substantially deeper than Bastion's, because
   those techniques depend on runtime facts Bastion cannot observe.
-- **rbac-police's policies are user-extensible in Rego.** Bastion's rules are
-  Python. Adding a rule to Bastion means writing code and a fixture; adding one
-  to rbac-police means writing a policy file. That is a real usability advantage
-  and it is on Bastion's roadmap.
+- **kubesplaining covers more ground:** more rules, live collection, and EKS.
+- **rbac-police's policies are full Rego.** Bastion's
+  [custom rules](CONFIGURATION.md) match permissions, scope and subjects. They
+  cannot express arbitrary logic or add edges to the graph.
 - **rbac-tool generates least-privilege Roles.** Bastion tells you which rule to
   delete but does not yet synthesise the replacement.
 - **Kyverno and Gatekeeper actually stop the deployment.** Bastion is a report;
@@ -125,8 +144,8 @@ against the API reference — not borrowed detection logic.
   justification that names both preconditions. That is honest but less precise
   than a hyperedge, and it is recorded as a known limitation rather than hidden.
 
-The prior-art claim Bastion makes is narrow and, as far as the author can tell,
-accurate: **an offline, deterministic, manifest-only privilege-graph analyser
-with per-edge justification and a path-aware risk model.** Every individual
-ingredient exists elsewhere. The combination is what is new, and the parts that
-are not new are credited above.
+Bastion does not claim to be the only offline path analyser. Its claim is
+narrower: **a deterministic, manifest-only analyser whose every edge is justified,
+whose merge gate reports only what a change introduces, and whose suggested fixes
+are verified by re-analysis.** Most ingredients exist elsewhere and are credited
+above.

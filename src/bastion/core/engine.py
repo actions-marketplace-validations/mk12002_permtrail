@@ -8,7 +8,7 @@ the tool rests on the graph and the report describing the same cluster.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path as FsPath
 
@@ -16,12 +16,13 @@ from bastion import __version__
 from bastion.core.graph import (
     PrivilegeGraph,
     TerminalPredicate,
+    admin_equivalent_subjects,
     is_critical_terminal,
 )
-from bastion.core.models import NodeRef, NodeType, Path, Report, ScanStats
+from bastion.core.models import NodeRef, Path, Report, ScanStats
 from bastion.core.risk import assess_report
-from bastion.parsers import loader, network, rbac, workloads
-from bastion.rules import escalation, hygiene, isolation, podsec
+from bastion.parsers import exposure, loader, network, rbac, workloads
+from bastion.rules import custom, delegation, escalation, hygiene, isolation, podsec
 from bastion.rules.context import AnalysisContext, AnalysisOptions
 
 
@@ -34,6 +35,8 @@ class ScanOptions:
     respect_gitignore: bool = True
     #: Overridden in tests to make output byte-comparable across runs.
     timestamp: str | None = None
+    #: Organisation-specific rules from a configuration file.
+    custom_rules: tuple[custom.CustomRule, ...] = ()
 
 
 @dataclass
@@ -43,6 +46,8 @@ class ScanResult:
     report: Report
     graph: PrivilegeGraph
     context: AnalysisContext
+    loaded: loader.LoadResult
+    options: ScanOptions
 
 
 def _utc_timestamp() -> str:
@@ -56,14 +61,27 @@ def scan(options: ScanOptions) -> ScanResult:
 
     files = loader.discover_manifests(target, respect_gitignore=options.respect_gitignore)
     loaded = loader.load_documents(files, root)
+    if len(files) >= loader.DEFAULT_MAX_FILES:
+        loaded.warnings.append(
+            f"Stopped after {loader.DEFAULT_MAX_FILES} files. Everything after that was not read, "
+            "so scan a smaller directory or several in turn."
+        )
+    return analyse(loaded, options)
 
+
+def analyse(loaded: loader.LoadResult, options: ScanOptions) -> ScanResult:
+    """Everything after parsing. Split out so a what-if - the same manifests
+    minus one binding - runs the identical analysis instead of an estimate."""
     documents = loaded.documents
     parsed_workloads = workloads.parse_workloads(documents)
-    extra_namespaces = {w.namespace for w in parsed_workloads}
-    rbac_index = rbac.build_rbac_index(documents, extra_namespaces=extra_namespaces)
+    rbac_index = rbac.build_rbac_index(
+        documents,
+        extra_namespaces={w.namespace for w in parsed_workloads},
+        workload_accounts=[
+            (w.namespace, w.service_account_name, w.evidence) for w in parsed_workloads
+        ],
+    )
     policies = network.parse_network_policies(documents)
-    coverage = network.policy_coverage(policies, parsed_workloads)
-    admission = network.detect_admission_enforcement(documents)
 
     graph = PrivilegeGraph()
     context = AnalysisContext(
@@ -71,9 +89,10 @@ def scan(options: ScanOptions) -> ScanResult:
         rbac=rbac_index,
         workloads=parsed_workloads,
         policies=policies,
-        coverage=coverage,
-        admission=admission,
+        coverage=network.policy_coverage(policies, parsed_workloads),
+        admission=network.detect_admission_enforcement(documents),
         documents=documents,
+        exposures=exposure.exposed_workloads(documents, parsed_workloads),
         options=options.analysis,
     )
 
@@ -82,17 +101,28 @@ def scan(options: ScanOptions) -> ScanResult:
     for subject_node in context.source_subjects():
         graph.add_node(subject_node)
 
+    delegation.prepare(context)
     escalation.derive_all(context)
+    delegation.derive_all(context)
     podsec.derive_all(context)
     isolation.derive_all(context)
     hygiene.derive_all(context)
+    custom.derive_all(context, options.custom_rules)
+    delegation.c1_cloud_identity(context)
 
+    exposed = delegation.exposed_sources(context)
+    exposed_ids = {node.id for node in exposed}
     paths = graph.paths_to_terminals(
-        context.source_subjects(),
+        [*context.source_subjects(), *exposed],
         is_critical_terminal,
         max_depth=options.analysis.max_depth,
         alternates=options.analysis.alternates,
     )
+    chains: dict[str, str] = {}
+    for path in paths:  # shortest first, so the first chain per workload is the best
+        if path.source.id in exposed_ids:
+            chains.setdefault(path.source.id, path.narrative())
+    delegation.x1_exposed_entry_point(context, chains)
 
     stats = ScanStats(
         files_scanned=loaded.files_scanned,
@@ -109,17 +139,25 @@ def scan(options: ScanOptions) -> ScanResult:
         target=_display_target(options.target),
         version=__version__,
         timestamp=options.timestamp or _utc_timestamp(),
-        findings=list(loaded.findings) + list(context.findings),
+        # Copied, because priorities are assigned in place and a what-if
+        # analysis starts from the same loaded documents.
+        findings=[replace(f) for f in loaded.findings] + list(context.findings),
         paths=paths,
         stats=stats,
-        warnings=list(loaded.warnings),
+        warnings=[*loaded.warnings, *rbac_index.warnings],
         max_depth=options.analysis.max_depth,
+        source_prefix=_source_prefix(options.target),
+        custom_rules=options.custom_rules,
     )
+    if not documents:
+        report.warnings.append(
+            "No Kubernetes resources were found in the scan path, so this result says nothing "
+            "about any cluster. Check the path, or render the chart first (helm template)."
+        )
     if graph.truncated:
         report.warnings.append(
-            "Path search hit its expansion budget and was truncated. Reported paths are still "
-            "correct; some longer alternates may be missing. Lower --max-depth for a complete "
-            "search of a smaller neighbourhood."
+            "The search for alternate paths hit its budget. The shortest path from every subject "
+            "to every target is still reported; some longer alternates may be missing."
         )
 
     assess_report(
@@ -127,22 +165,16 @@ def scan(options: ScanOptions) -> ScanResult:
         sa_of_workload=context.sa_of_workload,
         admin_equivalent=admin_equivalent_subjects(graph),
     )
-    return ScanResult(report=report, graph=graph, context=context)
+    return ScanResult(report=report, graph=graph, context=context, loaded=loaded, options=options)
 
 
-def admin_equivalent_subjects(graph: PrivilegeGraph) -> set[str]:
-    """Node ids of subjects that already hold cluster-admin.
-
-    Identified by the edge rule H2 emits when a subject is bound to a role
-    granting every verb on every resource. Such a subject cannot escalate,
-    because there is nowhere above it - and the risk model demotes escalation
-    findings on it so they stop burying the binding that granted it.
-    """
-    return {
-        edge.source.id
-        for edge in graph.edges()
-        if edge.rule_id == "H2" and edge.target.node_type is NodeType.CLUSTER_ADMIN
-    }
+def _source_prefix(target: FsPath) -> str:
+    base = target if target.is_dir() else target.parent
+    try:
+        relative = base.resolve().relative_to(FsPath.cwd())
+    except ValueError:  # outside the working directory: nothing useful to say
+        return ""
+    return "" if relative == FsPath(".") else relative.as_posix() + "/"
 
 
 def query_paths(
@@ -160,6 +192,9 @@ def query_paths(
     options = result.context.options
     sources = result.context.source_subjects()
     if source:
+        # A workload is a perfectly good place to ask about: "what if this pod is
+        # compromised?" It is just not a default source.
+        sources = [*sources, *(w.to_node() for w in result.context.workloads)]
         sources = [n for n in sources if _matches_subject(n, source)]
     return result.graph.paths_to_terminals(
         sources,
@@ -211,6 +246,7 @@ KNOWN_KINDS = frozenset(
     | set(workloads.WORKLOAD_KINDS)
     | set(network.KYVERNO_KINDS)
     | set(network.ADMISSION_PRESENT_KINDS)
+    | set(exposure.EXPOSURE_KINDS)
 )
 
 

@@ -74,6 +74,7 @@ HOST_ALLOWLIST = {
     "policy.k8s.io",
     "admissionregistration.k8s.io",
     "authentication.k8s.io",
+    "tekton.dev",
 }
 
 

@@ -46,7 +46,7 @@ In [`src/bastion/rules/catalog.py`](src/bastion/rules/catalog.py), append to
 
 ```python
 _spec(
-    "E15",
+    "E17",
     "escalation",
     "Short title, as it appears in the report",
     "What the permission actually grants, in plain language. Explain the "
@@ -73,14 +73,14 @@ In [`src/bastion/core/risk.py`](src/bastion/core/risk.py), add an entry to
 In [`src/bastion/rules/escalation.py`](src/bastion/rules/escalation.py):
 
 ```python
-E15_COMBOS: tuple[tuple[str, str, str], ...] = (
+E17_COMBOS: tuple[tuple[str, str, str], ...] = (
     ("verb", "resource", "apiGroup"),
 )
 
 
-def e15_your_rule(ctx: AnalysisContext) -> None:
-    spec = catalog.rule("E15")
-    for grant, matched in _grants_matching(ctx, E15_COMBOS):
+def e17_your_rule(ctx: AnalysisContext) -> None:
+    spec = catalog.rule("E17")
+    for grant, matched in _grants_matching(ctx, E17_COMBOS):
         subject_node = grant.subject.to_node()
         ctx.add_edge(
             Edge(
@@ -94,14 +94,16 @@ def e15_your_rule(ctx: AnalysisContext) -> None:
                 ),
                 confidence=Confidence.HIGH,
                 evidence=grant.evidence,
-                rule_id="E15",
+                rule_id="E17",
             )
         )
         ctx.add_finding(spec.finding(..., details=(..., *_fix_hint(grant))))
 ```
 
 Then register it in `ESCALATION_RULE_FUNCTIONS`. Order matters only for
-determinism, so append rather than insert.
+determinism, so append rather than insert. Also add your combos to
+`EDGE_PRODUCING_COMBOS` in `rules/delegation.py`, which decides which
+ServiceAccounts are worth becoming.
 
 **Four things the reviewer will check:**
 
@@ -123,24 +125,28 @@ determinism, so append rather than insert.
 
 ### 4. Add a fixture and tests
 
-Create `tests/fixtures/rules/e15/e15.yaml` — a minimal, inert manifest set that
+Create `tests/fixtures/rules/e17/e17.yaml` — a minimal, inert manifest set that
 fires the rule and nothing else. Then test at two levels:
 
 ```python
-def test_e15_matcher():
+def test_e17_matcher():
     """Unit test on the permission matching, not just end to end."""
     assert rule(verbs=["verb"], resources=["resource"]).matches("verb", "resource", "group")
 
 
-def test_e15_derives_the_edge():
-    rep = report("rules/e15")
-    assert findings_for(rep, "E15")
-    edges = [e for e in graph_edges("rules/e15") if e.rule_id == "E15"]
+def test_e17_derives_the_edge():
+    rep = report("rules/e17")
+    assert findings_for(rep, "E17")
+    edges = [e for e in graph_edges("rules/e17") if e.rule_id == "E17"]
     assert edges and "the mechanism" in edges[0].justification
 ```
 
 The matcher test is the one that catches real bugs. An end-to-end test on a
 broken matcher reports the bug as a feature.
+
+If the rule covers a way to escalate that any tool should know, also add a
+`vulnerable.yaml` and a `safe.yaml` to the
+[conformance suite](tests/fixtures/conformance/README.md).
 
 ### 5. Confirm the hardened fixture stays silent
 
@@ -185,20 +191,28 @@ a new one:
 
 ---
 
+## Updating the built-in roles
+
+After a Kubernetes minor release, run `python tools/generate_builtin_roles.py` (see
+its docstring for the input file) and commit the regenerated
+`src/bastion/data/builtin_cluster_roles.json`.
+
+---
+
 ## Development
 
 ```bash
 pip install -e ".[dev]"
 
 pytest                                    # the suite
-pytest --cov=bastion --cov-report=term-missing
+pytest --cov=bastion --cov-branch --cov-report=term-missing   # CI requires 95%
 ruff check . --fix
 mypy src/bastion
 python tools/generate_docs_assets.py      # after changing report rendering
 ```
 
-Everything must pass before a PR merges. CI runs the same commands on 3.11 and
-3.12, plus a dogfood step where Bastion scans its own fixtures and asserts the
+Everything must pass before a PR merges. CI runs the same commands on Python 3.11 to
+3.13 and on Windows, plus a dogfood step where Bastion scans its own fixtures and asserts the
 expected exit codes.
 
 ### Non-negotiables

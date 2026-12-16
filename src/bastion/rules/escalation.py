@@ -1,4 +1,4 @@
-"""E1-E9: the escalation rule set. This is the product.
+"""E1-E14 (E15 and E16 are in delegation.py): the escalation rule set. This is the product.
 
 Each rule reads Kubernetes permission semantics - what ``create pods`` *actually*
 grants - and derives one or more graph edges from them. Every edge carries a
@@ -21,8 +21,8 @@ code that acts on a cluster.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
-from typing import TypeVar
+from collections.abc import Sequence
+from typing import Any, TypeVar
 
 from bastion.core.models import (
     ALL_SECRETS,
@@ -30,9 +30,15 @@ from bastion.core.models import (
     Edge,
     EdgeType,
     NodeRef,
+    Priority,
     Severity,
 )
-from bastion.parsers.rbac import Grant
+from bastion.parsers.rbac import (
+    MASTERS_GROUP,
+    SERVICE_ACCOUNT_USER_PREFIX,
+    Grant,
+    is_cluster_admin_role,
+)
 from bastion.rules import catalog, remediation
 from bastion.rules.context import AnalysisContext
 
@@ -83,6 +89,7 @@ EXEC_COMBOS: tuple[tuple[str, str, str], ...] = (
     ("create", "pods/attach", CORE_GROUP),
     ("get", "pods/attach", CORE_GROUP),
     ("create", "pods/ephemeralcontainers", CORE_GROUP),
+    ("update", "pods/ephemeralcontainers", CORE_GROUP),
     ("patch", "pods/ephemeralcontainers", CORE_GROUP),
 )
 
@@ -98,9 +105,13 @@ IMPERSONATE_COMBOS: tuple[tuple[str, str, str], ...] = (
     ("impersonate", "serviceaccounts", CORE_GROUP),
 )
 
-BINDING_COMBOS: tuple[tuple[str, str, str], ...] = (
-    ("create", "clusterrolebindings", RBAC_GROUP),
-    ("create", "rolebindings", RBAC_GROUP),
+WRITE_VERBS = ("create", "update", "patch")
+
+BINDING_COMBOS: tuple[tuple[str, str, str], ...] = tuple(
+    (verb, resource, RBAC_GROUP)
+    for verb in WRITE_VERBS
+    for resource in ("clusterrolebindings", "rolebindings")
+) + (
     ("bind", "clusterroles", RBAC_GROUP),
     ("bind", "roles", RBAC_GROUP),
     ("escalate", "clusterroles", RBAC_GROUP),
@@ -137,7 +148,11 @@ CSR_APPROVE_COMBOS: tuple[tuple[str, str, str], ...] = tuple(
 WEBHOOK_COMBOS: tuple[tuple[str, str, str], ...] = tuple(
     (verb, resource, ADMISSION_GROUP)
     for verb in ("create", "update", "patch")
-    for resource in ("mutatingwebhookconfigurations", "validatingwebhookconfigurations")
+    for resource in (
+        "mutatingwebhookconfigurations",
+        "validatingwebhookconfigurations",
+        "mutatingadmissionpolicies",
+    )
 )
 
 CONFIGMAP_WRITE_COMBOS: tuple[tuple[str, str, str], ...] = tuple(
@@ -164,8 +179,29 @@ PV_CREATE_COMBOS: tuple[tuple[str, str, str], ...] = (
 
 
 def _cap(ctx: AnalysisContext, items: list[T]) -> tuple[list[T], int]:
-    """Apply the fan-out cap. The finding always records the uncapped total."""
-    return items[: ctx.options.fan_out_cap], len(items)
+    """Drop surplus *dead-end* targets. The finding records the uncapped total.
+
+    Every target that leads anywhere is kept however many there are. Cutting by
+    position alone hid the one ServiceAccount that mattered whenever its name
+    sorted after the first 25.
+    """
+    kept: list[T] = []
+    room = ctx.options.fan_out_cap
+    for item in items:
+        target: Any = item[1] if isinstance(item, tuple) else item
+        if target_matters(ctx, target):
+            kept.append(item)
+        elif room > 0:
+            kept.append(item)
+            room -= 1
+    return kept, len(items)
+
+
+def target_matters(ctx: AnalysisContext, target: Any) -> bool:
+    # A Secret node is either a terminal or a link to a legacy token.
+    if isinstance(target, NodeRef) and target.subkind != "ServiceAccount":
+        return True
+    return ctx.leads_somewhere(target)
 
 
 def _matched_combos(
@@ -213,53 +249,89 @@ def _describe_permission(matched: Sequence[tuple[str, str, str]]) -> str:
     return ", ".join(parts)
 
 
-def _subject_label(grant: Grant) -> str:
-    return grant.subject.label()
+def _bypass_verb_held(ctx: AnalysisContext, grant: Grant, verb: str, cluster: bool) -> bool:
+    """Does this subject hold the verb that switches escalation prevention off?
 
-
-def _has_escalate_verb(ctx: AnalysisContext, grant: Grant) -> bool:
-    """Does this subject also hold ``escalate`` or ``bind`` on RBAC resources?
-
-    Without it, Kubernetes' privilege-escalation prevention limits what the
-    subject can grant itself, and Bastion says so instead of overclaiming.
+    ``bind`` is what lifts the check for bindings, and ``escalate`` for roles;
+    one does not stand in for the other. The API server authorises both in the
+    namespace being written to, so a namespaced grant counts there - but only a
+    cluster-wide one counts for a cluster-wide write. A grant narrowed to named
+    roles counts only if one of those roles is itself cluster-admin.
     """
     for other in ctx.rbac.grants_for(grant.subject):
-        for verb in ("escalate", "bind"):
-            for resource in ("roles", "clusterroles"):
-                if other.rule.matches(verb, resource, RBAC_GROUP):
-                    return True
+        if not _applies_to(other, grant, cluster):
+            continue
+        for resource in ("clusterroles",) if cluster else ("clusterroles", "roles"):
+            if not other.rule.matches(verb, resource, RBAC_GROUP):
+                continue
+            if not other.rule.is_narrowed or _names_an_admin_role(ctx, other):
+                return True
     return False
 
 
-def _subject_holds_admin_equivalent(ctx: AnalysisContext, grant: Grant) -> bool:
-    """Does the subject already hold ``*``/``*``/``*`` in the scanned manifests?
+def _applies_to(other: Grant, grant: Grant, cluster: bool) -> bool:
+    """Does ``other`` hold over the scope ``grant`` writes to?"""
+    return other.cluster_wide or (not cluster and other.namespace == grant.namespace)
 
-    This is the one part of Kubernetes' privilege-escalation-prevention *delta*
-    Bastion can compute soundly: the API server permits a binding without the
-    ``escalate`` verb only when the subject already holds the permissions being
-    granted, and for a binding that reaches cluster-admin those permissions are
-    everything. So an admin-equivalent subject faces no prevention; any other
-    subject does (unless permissions outside the manifests grant them). The
-    general rule-by-rule delta against an arbitrary target role remains future
-    work — see docs/ROADMAP.md — because getting it wrong would hide a finding.
-    """
-    for other in ctx.rbac.grants_for(grant.subject):
-        rule = other.rule
-        if rule.has_wildcard_verb and rule.has_wildcard_resource and "*" in rule.api_groups:
+
+def _names_an_admin_role(ctx: AnalysisContext, grant: Grant) -> bool:
+    for name in grant.rule.resource_names:
+        role = ctx.rbac.role("ClusterRole", name, None)
+        if role is not None and is_cluster_admin_role(role):
             return True
     return False
 
 
-def _prevention_caveat(has_escalate: bool, holds_admin: bool, operation: str = "binding") -> str:
+def _can_write(
+    ctx: AnalysisContext,
+    grant: Grant,
+    resource: str,
+    cluster: bool,
+    verbs: Sequence[str] = WRITE_VERBS,
+) -> bool:
+    return any(
+        _applies_to(other, grant, cluster) and other.rule.matches(verb, resource, RBAC_GROUP)
+        for other in ctx.rbac.grants_for(grant.subject)
+        for verb in verbs
+    )
+
+
+def _subject_holds_admin_equivalent(ctx: AnalysisContext, grant: Grant, cluster: bool) -> bool:
+    """Does the subject already hold ``*``/``*``/``*`` over the scope it writes to?
+
+    This is the one part of Kubernetes' privilege-escalation-prevention *delta*
+    Bastion can compute soundly: the API server permits a binding without the
+    ``bind`` verb only when the subject already holds the permissions being
+    granted, and for a binding that reaches cluster-admin those permissions are
+    everything. So an admin-equivalent subject faces no prevention; any other
+    subject does (unless permissions outside the manifests grant them). The
+    general rule-by-rule delta against an arbitrary target role remains future
+    work - see docs/ROADMAP.md - because getting it wrong would hide a finding.
+    """
+    for other in ctx.rbac.grants_for(grant.subject):
+        rule = other.rule
+        if (
+            _applies_to(other, grant, cluster)
+            and rule.has_wildcard_verb
+            and rule.has_wildcard_resource
+            and "*" in rule.api_groups
+        ):
+            return True
+    return False
+
+
+def _prevention_caveat(
+    has_bypass: bool, holds_admin: bool, verb: str = "bind", operation: str = "binding"
+) -> str:
     """The privilege-escalation-prevention note, stated as a *computed* result.
 
     Turns the old heuristic hedge ("confirm whether that check applies") into a
     definite statement for the two cases Bastion can decide soundly, and an
     honest, scoped assumption for the third.
     """
-    if has_escalate:
+    if has_bypass:
         return (
-            "The subject also holds the escalate or bind verb, which switches off Kubernetes' "
+            f"The subject also holds the {verb} verb, which switches off Kubernetes' "
             "privilege-escalation prevention, so this is unconditional."
         )
     if holds_admin:
@@ -270,8 +342,8 @@ def _prevention_caveat(has_escalate: bool, holds_admin: bool, operation: str = "
         )
     return (
         "Bastion computed that the subject does not already hold cluster-admin-equivalent "
-        f"permissions and lacks the escalate verb, so Kubernetes' privilege-escalation prevention "
-        f"would refuse this {operation} — unless permissions outside the scanned manifests grant "
+        f"permissions and lacks the {verb} verb, so Kubernetes' privilege-escalation prevention "
+        f"would refuse this {operation} - unless permissions outside the scanned manifests grant "
         "them. Confidence is therefore MEDIUM."
     )
 
@@ -281,7 +353,8 @@ def _fanout_note(kept: int, total: int, cap: int) -> tuple[str, ...]:
         return ()
     return (
         f"Fan-out capped: {kept} of {total} reachable targets have graph edges. "
-        "The shortest path is unaffected; the full count is reported here.",
+        "Only targets that lead nowhere are dropped, so no path is affected; the full count "
+        "is reported here.",
     )
 
 
@@ -292,6 +365,13 @@ def _fix_hint(grant: Grant) -> tuple[str, ...]:
     reviewer can act on it without first reverse-engineering which of five
     ClusterRoles the permission came from.
     """
+    if grant.role_builtin:
+        return (
+            f"To remove this edge: remove {grant.binding_kind} {grant.binding_name}, or point it "
+            f"at a purpose-built role. {grant.role_name} is a role Kubernetes ships, so the "
+            "binding is the thing to change, not the role. The rule that matters here is "
+            f"`{grant.rule.describe()}`.",
+        )
     hint = (
         f"To remove this edge: delete the rule `{grant.rule.describe()}` from "
         f"{grant.role_kind} {grant.role_name}, or remove {grant.binding_kind} "
@@ -311,7 +391,7 @@ def _fix_hint(grant: Grant) -> tuple[str, ...]:
 
 def _parse_sa_resource_name(value: str, default_namespace: str | None) -> tuple[str, str] | None:
     """``system:serviceaccount:ns:name`` or a bare name -> (namespace, name)."""
-    if value.startswith("system:serviceaccount:"):
+    if value.startswith(SERVICE_ACCOUNT_USER_PREFIX):
         parts = value.split(":")
         if len(parts) >= 4:
             return (parts[2], parts[3])
@@ -330,9 +410,10 @@ def derive_workload_identity_edges(ctx: AnalysisContext) -> None:
     """RUNS_AS and MOUNTS - the edges that make workloads part of the graph.
 
     A ``RUNS_AS`` edge is only emitted when the token is actually projected into
-    the pod. With ``automountServiceAccountToken: false`` the pod still *has* an
-    identity but cannot authenticate with it, so treating that as an escalation
-    step would invent a path.
+    the pod. With ``automountServiceAccountToken: false`` on the pod, or on the
+    ServiceAccount and not overridden, the pod still *has* an identity but cannot
+    authenticate with it, so treating that as an escalation step would invent a
+    path. An explicit projected token volume puts the credential back.
     """
     for workload in ctx.workloads:
         if not ctx.options.in_scope(workload.namespace):
@@ -341,10 +422,10 @@ def derive_workload_identity_edges(ctx: AnalysisContext) -> None:
         ctx.graph.add_node(workload_node)
         sa_node = workload.service_account_node()
 
-        if workload.automount_token is False:
+        if workload_node.id not in ctx.token_bearing:
             ctx.notes.append(
-                f"{workload.kind} {workload.namespace}/{workload.name} disables "
-                "automountServiceAccountToken; no RUNS_AS edge derived."
+                f"{workload.kind} {workload.namespace}/{workload.name} has no ServiceAccount "
+                "token mounted; no RUNS_AS edge derived."
             )
         else:
             ctx.add_edge(
@@ -491,7 +572,8 @@ def e1_pod_creation(ctx: AnalysisContext) -> None:
                 if sa_node.id == subject_node.id:
                     continue
                 targets.append((namespace, sa_node))
-        if not targets:
+        _add_secret_mount_edges(ctx, grant, permission)
+        if not targets and not grant.cluster_wide:
             continue
 
         kept, total = _cap(ctx, targets)
@@ -530,7 +612,8 @@ def e1_pod_creation(ctx: AnalysisContext) -> None:
                 description=(
                     f"{grant.subject.label()} can {permission} {grant.scope_label()} via "
                     f"{grant.provenance()}. That permission allows running a pod as any of "
-                    f"{total} ServiceAccount(s) in scope, inheriting their permissions."
+                    f"{total} ServiceAccount(s) in scope, inheriting their permissions, and "
+                    "mounting any Secret in the same namespace."
                 ),
                 node=subject_node,
                 cluster_scoped=grant.cluster_wide,
@@ -540,9 +623,42 @@ def e1_pod_creation(ctx: AnalysisContext) -> None:
                     + _fanout_note(len(kept), total, ctx.options.fan_out_cap)
                     + (
                         "Reachable ServiceAccounts (first 5): "
-                        + ", ".join(n.label() for _, n in targets[:5]),
+                        + (", ".join(n.label() for _, n in targets[:5]) or "none in the input"),
                     )
                 ),
+            )
+        )
+
+
+def _add_secret_mount_edges(ctx: AnalysisContext, grant: Grant, permission: str) -> None:
+    """A pod may mount any Secret in its namespace, so creating one reads them all.
+
+    Unlike node breach this survives an enforced ``restricted`` pod-security
+    policy: a Secret volume is allowed at every level.
+    """
+    targets = (
+        [NodeRef.secret(ALL_SECRETS, None)]
+        if grant.cluster_wide
+        else [NodeRef.secret(ALL_SECRETS, ns) for ns in ctx.scoped_namespaces(grant)]
+    )
+    for target in targets:
+        scope_text = (
+            "in every namespace" if target.namespace is None else f"in namespace {target.namespace}"
+        )
+        ctx.add_edge(
+            Edge(
+                source=grant.subject.to_node(),
+                target=target,
+                edge_type=EdgeType.CAN_READ_SECRET,
+                justification=(
+                    f"{grant.subject.label()} can {permission} {scope_text}, granted by "
+                    f"{grant.provenance()}. A pod may mount any Secret in its own namespace as a "
+                    "volume, so a pod the subject creates can read every Secret "
+                    f"{scope_text} without the subject holding any permission on Secrets."
+                ),
+                confidence=Confidence.HIGH,
+                evidence=grant.evidence,
+                rule_id="E1",
             )
         )
 
@@ -558,7 +674,7 @@ def e2_node_breach(ctx: AnalysisContext) -> None:
     for grant, matched in _grants_matching(ctx, POD_SPAWNING_COMBOS):
         namespaces = ctx.scoped_namespaces(grant)
         unenforced = [ns for ns in namespaces if not ctx.admission.enforces(ns)]
-        if not unenforced:
+        if not unenforced and not (grant.cluster_wide and not namespaces):
             continue
         subject_node = grant.subject.to_node()
         permission = _describe_permission(matched)
@@ -890,24 +1006,22 @@ def e5_impersonate(ctx: AnalysisContext) -> None:
                 )
         else:
             for name in sorted(rule.resource_names):
-                target = _impersonation_target(name, matched_resources, grant)
-                if target is None:
-                    continue
-                ctx.add_edge(
-                    Edge(
-                        source=subject_node,
-                        target=target,
-                        edge_type=EdgeType.CAN_IMPERSONATE,
-                        justification=(
-                            f"{grant.subject.label()} can impersonate {name} "
-                            f"{grant.scope_label()}, granted by {grant.provenance()}. Requests it "
-                            "makes carry that identity's permissions."
-                        ),
-                        confidence=Confidence.HIGH,
-                        evidence=grant.evidence,
-                        rule_id="E5",
+                for target in _impersonation_targets(ctx, name, matched_resources, grant):
+                    ctx.add_edge(
+                        Edge(
+                            source=subject_node,
+                            target=target,
+                            edge_type=EdgeType.CAN_IMPERSONATE,
+                            justification=(
+                                f"{grant.subject.label()} can impersonate {name} "
+                                f"{grant.scope_label()}, granted by {grant.provenance()}. Requests it "
+                                "makes carry that identity's permissions."
+                            ),
+                            confidence=Confidence.HIGH,
+                            evidence=grant.evidence,
+                            rule_id="E5",
+                        )
                     )
-                )
 
         ctx.add_finding(
             spec.finding(
@@ -916,6 +1030,7 @@ def e5_impersonate(ctx: AnalysisContext) -> None:
                 resource_namespace=grant.subject.namespace,
                 evidence=grant.evidence,
                 severity=Severity.CRITICAL if wildcard_identity else Severity.HIGH,
+                base_priority=None if wildcard_identity else Priority.P1,
                 description=(
                     f"{grant.subject.label()} holds the impersonate verb on "
                     f"{', '.join(sorted(matched_resources))} {grant.scope_label()} via "
@@ -933,17 +1048,32 @@ def e5_impersonate(ctx: AnalysisContext) -> None:
         )
 
 
-def _impersonation_target(
-    name: str, matched_resources: set[str], grant: Grant
-) -> NodeRef | None:
-    if "serviceaccounts" in matched_resources or name.startswith("system:serviceaccount:"):
-        parsed = _parse_sa_resource_name(name, grant.namespace)
-        if parsed:
-            return NodeRef.service_account(parsed[1], parsed[0])
-        return None
+def _impersonation_targets(
+    ctx: AnalysisContext, name: str, matched_resources: set[str], grant: Grant
+) -> list[NodeRef]:
+    """Who one ``resourceNames`` entry lets the subject become.
+
+    A rule may list users, groups and serviceaccounts together, and then the same
+    name applies to each kind separately.
+    """
+    if name.startswith(SERVICE_ACCOUNT_USER_PREFIX):
+        parsed = _parse_sa_resource_name(name, None)
+        return [NodeRef.service_account(parsed[1], parsed[0])] if parsed else []
+    targets: list[NodeRef] = []
+    if "users" in matched_resources:
+        targets.append(NodeRef.user(name))
     if "groups" in matched_resources:
-        return NodeRef.group(name)
-    return NodeRef.user(name)
+        targets.append(
+            NodeRef.cluster_admin() if name == MASTERS_GROUP else NodeRef.group(name)
+        )
+    if "serviceaccounts" in matched_resources:
+        targets += [
+            node
+            for namespace in ctx.scoped_namespaces(grant)
+            for node in ctx.service_accounts_in(namespace)
+            if node.name == name
+        ]
+    return targets
 
 
 # --------------------------------------------------------------------------
@@ -958,13 +1088,18 @@ def e6_binding_creation(ctx: AnalysisContext) -> None:
         subject_node = grant.subject.to_node()
         matched_resources = {resource for _, resource, _ in matched}
         matched_verbs = {verb for verb, _, _ in matched}
-        has_escalate = _has_escalate_verb(ctx, grant)
-        holds_admin = _subject_holds_admin_equivalent(ctx, grant)
-        confidence = Confidence.HIGH if (has_escalate or holds_admin) else Confidence.MEDIUM
-        caveat = _prevention_caveat(has_escalate, holds_admin)
-        cluster_reach = "clusterrolebindings" in matched_resources or (
-            grant.cluster_wide and bool(matched_resources & {"clusterroles"})
-        )
+        writes_cluster = "clusterrolebindings" in matched_resources
+        if writes_cluster or "rolebindings" in matched_resources:
+            cluster_reach = writes_cluster
+            has_bind = _bypass_verb_held(ctx, grant, "bind", cluster_reach)
+            holds_admin = _subject_holds_admin_equivalent(ctx, grant, cluster_reach)
+            confidence = Confidence.HIGH if (has_bind or holds_admin) else Confidence.MEDIUM
+            caveat = _prevention_caveat(has_bind, holds_admin)
+            reaches_anything = True
+        else:
+            cluster_reach, possible, caveat = _bypass_verb_alone(ctx, grant, matched_verbs)
+            reaches_anything = possible is not None
+            confidence = possible or Confidence.LOW
 
         if cluster_reach:
             ctx.add_edge(
@@ -983,7 +1118,7 @@ def e6_binding_creation(ctx: AnalysisContext) -> None:
                     rule_id="E6",
                 )
             )
-        else:
+        elif reaches_anything:
             targets = [
                 (ns, sa)
                 for ns in ctx.scoped_namespaces(grant)
@@ -1017,6 +1152,8 @@ def e6_binding_creation(ctx: AnalysisContext) -> None:
                 resource_namespace=grant.subject.namespace,
                 evidence=grant.evidence,
                 confidence=confidence,
+                severity=None if reaches_anything else Severity.MEDIUM,
+                base_priority=None if reaches_anything else Priority.P3,
                 description=(
                     f"{grant.subject.label()} holds {', '.join(sorted(matched_verbs))} on "
                     f"{', '.join(sorted(matched_resources))} {grant.scope_label()} via "
@@ -1027,6 +1164,50 @@ def e6_binding_creation(ctx: AnalysisContext) -> None:
                 details=(f"Grant: {grant.rule.describe()}", caveat, *_fix_hint(grant)),
             )
         )
+
+
+def _bypass_verb_alone(
+    ctx: AnalysisContext, grant: Grant, verbs: set[str]
+) -> tuple[bool, Confidence | None, str]:
+    """A rule holding only ``bind`` or ``escalate``: (cluster reach, confidence, why).
+
+    Those verbs lift a check on a *write*. Without the write they do nothing, so
+    it has to be found on the same subject. Confidence None means no edge at all.
+
+    ``escalate`` needs an update, not a create: it lets the subject rewrite a role
+    it is already bound to. A brand new role would still have to be bound, and
+    that check is lifted by ``bind``.
+    """
+    if grant.rule.is_narrowed and not _names_an_admin_role(ctx, grant):
+        return (
+            False,
+            None,
+            f"The rule is narrowed by resourceNames to "
+            f"{', '.join(sorted(grant.rule.resource_names))}, none of which Bastion can see to "
+            "be cluster-admin-equivalent, so no path is derived.",
+        )
+    for verb, resource, cluster, writes in (
+        ("bind", "clusterrolebindings", True, WRITE_VERBS),
+        ("escalate", "clusterroles", True, ("update", "patch")),
+        ("bind", "rolebindings", False, WRITE_VERBS),
+        ("escalate", "roles", False, ("update", "patch")),
+    ):
+        if verb not in verbs or (cluster and not grant.cluster_wide):
+            continue
+        if _can_write(ctx, grant, resource, cluster, writes):
+            return (
+                cluster,
+                Confidence.HIGH,
+                f"The subject can also write {resource}, so it holds both halves: the write, and "
+                f"the {verb} verb that switches off Kubernetes' privilege-escalation prevention "
+                "for it.",
+            )
+    return (
+        False,
+        None,
+        "Bastion found no matching write permission on bindings or roles for this subject. "
+        "These verbs do nothing without one, so no path is derived and confidence is LOW.",
+    )
 
 
 # --------------------------------------------------------------------------
@@ -1040,11 +1221,13 @@ def e7_role_modification(ctx: AnalysisContext) -> None:
     for grant, matched in _grants_matching(ctx, ROLE_WRITE_COMBOS):
         subject_node = grant.subject.to_node()
         matched_resources = {resource for _, resource, _ in matched}
-        has_escalate = _has_escalate_verb(ctx, grant)
-        holds_admin = _subject_holds_admin_equivalent(ctx, grant)
-        confidence = Confidence.HIGH if (has_escalate or holds_admin) else Confidence.MEDIUM
-        caveat = _prevention_caveat(has_escalate, holds_admin, operation="role write")
         cluster_reach = "clusterroles" in matched_resources
+        has_escalate = _bypass_verb_held(ctx, grant, "escalate", cluster_reach)
+        holds_admin = _subject_holds_admin_equivalent(ctx, grant, cluster_reach)
+        confidence = Confidence.HIGH if (has_escalate or holds_admin) else Confidence.MEDIUM
+        caveat = _prevention_caveat(
+            has_escalate, holds_admin, verb="escalate", operation="role write"
+        )
 
         if cluster_reach:
             ctx.add_edge(
@@ -1350,6 +1533,21 @@ def e12_admission_webhooks(ctx: AnalysisContext) -> None:
         subject_node = grant.subject.to_node()
         permission = _describe_permission(matched)
         narrowed = grant.rule.is_narrowed
+        if {resource for _, resource, _ in matched} == {"mutatingadmissionpolicies"}:
+            mechanism = (
+                "A MutatingAdmissionPolicy rewrites objects inside the API server on their way "
+                "to storage, with no webhook service to run. Once bound, it can change any "
+                "workload as it is created - its image, its command, the ServiceAccount it "
+                "runs as."
+            )
+        else:
+            mechanism = (
+                "A MutatingWebhookConfiguration is consulted on every matching write to the API "
+                "server and may rewrite the object before it is persisted, so the subject can "
+                "read Secrets as they are created and inject changes into any resource - "
+                "including the RBAC objects that would otherwise constrain it. Carrying this out "
+                "also requires the subject to run a service the API server can reach."
+            )
         confidence = Confidence.MEDIUM if narrowed else Confidence.HIGH
         narrowing_note = (
             f"The rule is narrowed by resourceNames to "
@@ -1366,12 +1564,7 @@ def e12_admission_webhooks(ctx: AnalysisContext) -> None:
                 edge_type=EdgeType.CAN_ESCALATE,
                 justification=(
                     f"{grant.subject.label()} can {permission} {grant.scope_label()}, granted by "
-                    f"{grant.provenance()}. A MutatingWebhookConfiguration is consulted on every "
-                    "matching write to the API server and may rewrite the object before it is "
-                    "persisted, so the subject can read Secrets as they are created and inject "
-                    "changes into any resource - including the RBAC objects that would "
-                    f"otherwise constrain it. {narrowing_note} Carrying this out also requires "
-                    "the subject to run a service the API server can reach."
+                    f"{grant.provenance()}. {mechanism} {narrowing_note}"
                 ),
                 confidence=confidence,
                 evidence=grant.evidence,
@@ -1405,8 +1598,11 @@ def e13_provider_auth_configmap(ctx: AnalysisContext) -> None:
     spec = catalog.rule("E13")
     admin_node = NodeRef.cluster_admin()
     for grant, matched in _grants_matching(ctx, CONFIGMAP_WRITE_COMBOS):
-        namespaces = ctx.scoped_namespaces(grant)
-        if PROVIDER_AUTH_NAMESPACE not in namespaces:
+        # A cluster-wide grant covers kube-system whether or not anything in the
+        # scanned files happens to live there. With nothing there to see, it is
+        # reported at low confidence and draws no path.
+        seen = PROVIDER_AUTH_NAMESPACE in ctx.scoped_namespaces(grant)
+        if not seen and not (grant.cluster_wide and not ctx.options.namespaces):
             continue
         # A rule narrowed away from the auth ConfigMaps cannot reach them.
         if grant.rule.is_narrowed and not (
@@ -1420,29 +1616,33 @@ def e13_provider_auth_configmap(ctx: AnalysisContext) -> None:
         )
         subject_node = grant.subject.to_node()
         permission = _describe_permission(matched)
-        ctx.add_edge(
-            Edge(
-                source=subject_node,
-                target=admin_node,
-                edge_type=EdgeType.CAN_ESCALATE,
-                justification=(
-                    f"{grant.subject.label()} can {permission} in namespace "
-                    f"{PROVIDER_AUTH_NAMESPACE}, granted by {grant.provenance()}. On managed "
-                    "clusters the provider's authenticator reads an identity-mapping ConfigMap "
-                    "from that namespace - the aws-auth ConfigMap on EKS is the "
-                    "widely-documented example - and maps external identities onto Kubernetes "
-                    "users and groups. Writing to it maps an identity the subject controls into "
-                    "the system:masters group. This edge only applies if the cluster runs on a "
-                    "provider that uses such a ConfigMap, which Bastion cannot determine from "
-                    "manifests alone."
-                ),
-                confidence=Confidence.MEDIUM,
-                evidence=grant.evidence,
-                rule_id="E13",
+        if seen:
+            ctx.add_edge(
+                Edge(
+                    source=subject_node,
+                    target=admin_node,
+                    edge_type=EdgeType.CAN_ESCALATE,
+                    justification=(
+                        f"{grant.subject.label()} can {permission} in namespace "
+                        f"{PROVIDER_AUTH_NAMESPACE}, granted by {grant.provenance()}. On managed "
+                        "clusters the provider's authenticator reads an identity-mapping ConfigMap "
+                        "from that namespace - the aws-auth ConfigMap on EKS is the "
+                        "widely-documented example - and maps external identities onto Kubernetes "
+                        "users and groups. Writing to it maps an identity the subject controls into "
+                        "the system:masters group. This edge only applies if the cluster runs on a "
+                        "provider that uses such a ConfigMap, which Bastion cannot determine from "
+                        "manifests alone."
+                    ),
+                    confidence=Confidence.MEDIUM,
+                    evidence=grant.evidence,
+                    rule_id="E13",
+                )
             )
-        )
+        confidence = Confidence.MEDIUM if seen else Confidence.LOW
         ctx.add_finding(
             spec.finding(
+                confidence=confidence,
+                base_priority=None if seen else Priority.P2,
                 resource_kind=grant.subject.kind,
                 resource_name=grant.subject.name,
                 resource_namespace=grant.subject.namespace,
@@ -1458,7 +1658,14 @@ def e13_provider_auth_configmap(ctx: AnalysisContext) -> None:
                     f"Grant: {grant.rule.describe()}",
                     f"ConfigMaps of concern: {', '.join(targeted)}",
                     "Precondition: the cluster uses a ConfigMap-based identity mapping. "
-                    "Confidence is MEDIUM because Bastion cannot see which provider this is.",
+                    f"Confidence is {confidence.value} because Bastion cannot see which provider "
+                    "this is"
+                    + (
+                        "."
+                        if seen
+                        else ", and nothing in the scanned files is in kube-system, so no path "
+                        "is drawn."
+                    ),
                 )
                 + _fix_hint(grant),
             )
@@ -1552,7 +1759,3 @@ def derive_all(ctx: AnalysisContext) -> None:
     derive_admin_equivalence(ctx)
     for rule_fn in ESCALATION_RULE_FUNCTIONS:
         rule_fn(ctx)
-
-
-def iter_rule_ids() -> Iterable[str]:  # pragma: no cover - convenience
-    return (spec.id for spec in catalog.ESCALATION_RULES)

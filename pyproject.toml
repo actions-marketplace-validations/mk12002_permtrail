@@ -54,7 +54,7 @@ where = ["src"]
 include = ["bastion*"]
 
 [tool.setuptools.package-data]
-bastion = ["py.typed"]
+bastion = ["py.typed", "data/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

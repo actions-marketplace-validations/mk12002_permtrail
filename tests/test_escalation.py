@@ -325,8 +325,11 @@ def test_e6_prevention_caveat_is_computed_not_a_hedge():
     assert "confirm whether that check applies" not in edge.justification
 
 
-def test_e6_with_escalate_verb_is_unconditional_high(tmp_path):
-    """A subject that also holds the escalate verb faces no prevention: HIGH."""
+@pytest.mark.parametrize(
+    ("verb", "expected"), [("bind", Confidence.HIGH), ("escalate", Confidence.MEDIUM)]
+)
+def test_e6_is_unconditional_only_with_the_bind_verb(tmp_path, verb, expected):
+    """``bind`` lifts the check for bindings. ``escalate`` lifts it for roles."""
     (tmp_path / "m.yaml").write_text(
         """
 apiVersion: v1
@@ -339,14 +342,14 @@ metadata: {name: rbac-writer}
 rules:
   - apiGroups: ["rbac.authorization.k8s.io"]
     resources: ["clusterrolebindings", "clusterroles"]
-    verbs: ["create", "escalate"]
+    verbs: ["create", "VERB"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata: {name: promoter-writes-rbac}
 subjects: [{kind: ServiceAccount, name: promoter, namespace: app}]
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: rbac-writer}
-""",
+""".replace("VERB", verb),
         encoding="utf-8",
     )
     from bastion.core import engine
@@ -361,5 +364,5 @@ roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: rbac-wri
     ).report
     e6 = [f for f in rep.findings if f.rule_id == "E6"]
     assert e6, "E6 must fire"
-    assert e6[0].confidence is Confidence.HIGH
-    assert any("switches off" in d for d in e6[0].details)
+    assert e6[0].confidence is expected
+    assert any("switches off" in d for d in e6[0].details) is (verb == "bind")

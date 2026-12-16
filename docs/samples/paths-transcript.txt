@@ -28,7 +28,7 @@ ServiceAccount app/ci-runner -> cluster-admin  [4 step(s), medium confidence]
      rbac-provisioner via ClusterRoleBinding controller-manages-rbac. A ClusterRoleBinding may
      reference any ClusterRole, including cluster-admin, so the subject can grant itself the
      whole cluster. Bastion computed that the subject does not already hold
-     cluster-admin-equivalent permissions and lacks the escalate verb, so Kubernetes'
-     privilege-escalation prevention would refuse this binding — unless permissions outside the
+     cluster-admin-equivalent permissions and lacks the bind verb, so Kubernetes'
+     privilege-escalation prevention would refuse this binding - unless permissions outside the
      scanned manifests grant them. Confidence is therefore MEDIUM.
      evidence: chain.yaml:144  ClusterRoleBinding/controller-manages-rbac

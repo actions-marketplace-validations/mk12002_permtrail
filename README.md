@@ -62,6 +62,9 @@ pip install -e ".[dev]"
 Runnable examples (a vulnerable manifest set, the Python API, the diff gate) are
 in [`examples/`](examples/).
 
+It is not on PyPI until the first release is tagged; until then, install from
+source.
+
 With Docker (offline, non-root; mount your manifests read-only):
 
 ```bash
@@ -97,6 +100,19 @@ templates:
 helm template ./chart > /tmp/rendered.yaml && bastion scan /tmp/rendered.yaml
 ```
 
+To check a cluster you already run, export it and scan the file. Bastion never
+needs the credentials:
+
+```bash
+kubectl get clusterroles,clusterrolebindings,roles,rolebindings,serviceaccounts,\
+pods,deployments,statefulsets,daemonsets,jobs,cronjobs,services,ingresses,\
+networkpolicies,namespaces -A -o yaml > cluster.yaml
+bastion scan cluster.yaml
+```
+
+If your repository holds several environments, scan one at a time. When two files
+define the same role differently, Bastion assumes the rules of both and warns you.
+
 ---
 
 ## The worked example
@@ -125,8 +141,8 @@ Read as prose:
    *Evidence: `chain.yaml:144`, ClusterRoleBinding `controller-manages-rbac`.*
 
 Note what step 4 also says: *"Bastion computed that the subject does not already
-hold cluster-admin-equivalent permissions and lacks the `escalate` verb, so
-Kubernetes' privilege-escalation prevention would refuse this binding — unless
+hold cluster-admin-equivalent permissions and lacks the `bind` verb, so
+Kubernetes' privilege-escalation prevention would refuse this binding - unless
 permissions outside the scanned manifests grant them."* Bastion marks that edge
 MEDIUM confidence, and because a chain is only as strong as its weakest link, the
 whole path is MEDIUM. It does not tell you it is certain when it is not — and it
@@ -142,7 +158,7 @@ The full JSON, HTML and SARIF for this scan are committed under
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/summary-chain.svg" alt="Summary card: posture score 56 of 100, with P0 and P1 findings and 3 critical paths" width="100%"></td>
+<td width="50%"><img src="docs/images/summary-chain.svg" alt="Summary card: posture score 59 of 100, with P0 and P1 findings and 3 critical paths" width="100%"></td>
 <td width="50%"><img src="docs/images/summary-hardened.svg" alt="Summary card: posture score 100 of 100, no findings, no escalation paths" width="100%"></td>
 </tr>
 <tr><td align="center"><em>The chain fixture</em></td><td align="center"><em>The hardened fixture</em></td></tr>
@@ -181,27 +197,61 @@ clamped six of nine real charts to 0; see [`docs/CALIBRATION.md`](docs/CALIBRATI
 
 ---
 
+## Where to start: the fix plan
+
+Forty paths usually have a handful of causes. `bastion fix` finds them:
+
+```
+$ bastion fix tests/fixtures/chain
+
+Where to start (3 distinct route(s) to a critical target)
+  1. ClusterRoleBinding/controller-manages-rbac  chain.yaml:144
+     gives ClusterRole/rbac-provisioner to ServiceAccount core/controller-sa
+     without it: 3 route(s) closed, 0 left, posture 89/100
+```
+
+Each figure is **measured, not estimated**: Bastion runs the whole analysis again
+without that binding. Counting the paths that mention a binding would overstate
+the result, because a route with a second way round is not closed by removing the
+first. The top steps are also in every `bastion scan` report.
+
+---
+
 ## In CI: the diff gate
 
 A live-cluster scanner tells you what is already deployed. By then the change has
 shipped. Bastion compares the base branch against the pull request:
 
-<img src="docs/images/terminal-diff.svg" alt="Terminal output of bastion diff showing three newly introduced escalation paths, a posture score drop from 89 to 56, and a failed gate" width="100%">
+<img src="docs/images/terminal-diff.svg" alt="Terminal output of bastion diff showing three newly introduced escalation paths, a posture score drop from 89 to 59, and a failed gate" width="100%">
 
 ```yaml
-- name: Bastion — block new escalation paths
-  run: |
-    git worktree add /tmp/base "$GITHUB_BASE_REF"
-    bastion diff /tmp/base . --fail-on-new-path
+on: pull_request
+permissions:
+  contents: read
+  pull-requests: write          # only for `comment`
+jobs:
+  escalation-paths:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mk12002/Bastion@main   # pin a commit SHA, or a tag once released
+        with:
+          path: manifests
+          base-ref: ${{ github.base_ref }}
+          comment: "true"
 ```
 
-Or use the reusable Action, which installs Bastion and runs the gate for you:
+The Action fetches the base branch, fails only on paths the change introduces,
+and explains each one in the job summary and a pull-request comment. Without it:
 
-```yaml
-- uses: mk12002/Bastion@v0.1.0
-  with:
-    base: /tmp/base   # omit `base` to run a full scan with `fail-on: P0` instead
+```bash
+git fetch origin "$GITHUB_BASE_REF"
+git worktree add /tmp/base FETCH_HEAD
+bastion diff /tmp/base . --fail-on-new-path
 ```
+
+The same command answers *"what does this chart upgrade do to my cluster?"* -
+render the old and new versions and diff them.
 
 The diff is identified by fingerprint, not by file and line, so reformatting a
 file or adding a comment does not report phantom findings. That property is
@@ -220,28 +270,64 @@ More recipes — GitLab, Jenkins, pre-commit, Helm charts, PR comments, and note
 on tuning the gate so it does not get switched off:
 [`docs/CI_RECIPES.md`](docs/CI_RECIPES.md).
 
+### Accepted risks and your own rules
+
+One YAML file, passed with `--config`, holds both:
+
+```yaml
+suppressions:
+  - rule: E12
+    resource: ServiceAccount/cert-manager/cert-manager-cainjector
+    reason: cert-manager manages its own webhook. Reviewed by platform.
+    expires: 2027-06-30
+rules:
+  - id: ORG-1
+    title: Nothing outside platform may delete namespaces
+    severity: HIGH
+    match: {verbs: [delete], resources: [namespaces]}
+    except: ["ServiceAccount/platform/*"]
+```
+
+A suppression needs a reason, can expire, stays visible in the report, and does
+not raise the posture score. Bastion never discovers the file by itself, because
+a pull request could then silence the finding it introduces. Reference:
+[`docs/CONFIGURATION.md`](docs/CONFIGURATION.md).
+
 ---
 
 ## Commands
 
 ```
 bastion scan <path>
-    --format {json,html,sarif,all}   default: html
+    --format {json,html,sarif,markdown,all}   default: html
     --out DIR                        default: ./bastion-report
     --fail-on {P0,P1,P2,P3}          exit 1 at or above this priority
+    --baseline REPORT.json           count only findings new or worse since then
+    --fix-plan N                     bindings to suggest, default 3, 0 to skip
     --max-depth N                    path search depth, default 6
     --namespace NS                   repeatable; restrict scope
     --ignore-system                  skip system: subjects (default on)
     --no-ignore-system               include them
     --quiet / --stdout / --no-gitignore
 
-bastion paths <path> --from SUBJECT --to {cluster-admin,node,secrets,any}
+bastion paths <path> --from SUBJECT --to {cluster-admin,node,secrets,cloud,any}
 bastion diff <baseline> <candidate> [--fail-on-new-path] [--fail-on-new P0..P3]
+                                    [--json | --markdown]
+bastion fix <path> [--steps N] [--json]
+bastion graph <path> --format {json,dot,bloodhound}
 bastion rules list [--json]
 bastion version
 ```
 
-Exit codes: `0` clean, `1` gate tripped, `2` usage error.
+`scan`, `diff` and `rules` take `--config FILE`. Every command that reads manifests
+takes `--strict`, which exits `2` when a file did not parse or nothing was found,
+so a wrong path cannot pass as a clean result.
+
+Exit codes: `0` clean, `1` gate tripped, `2` usage or configuration error.
+
+`bastion graph --format bloodhound` writes
+[OpenGraph](https://bloodhound.specterops.io/opengraph/overview) JSON for
+BloodHound CE.
 
 `--from` accepts whichever spelling you have to hand: `ci-runner`,
 `app/ci-runner`, or `system:serviceaccount:app:ci-runner`.
@@ -263,15 +349,26 @@ it.
 | E3 | `pods/exec`, `pods/attach`, ephemeral containers → inherit a pod's identity | HIGH |
 | E4 | `get`/`list`/`watch secrets` → tokens and credentials | HIGH |
 | E5 | `impersonate` users/groups/SAs → direct identity assumption | CRITICAL |
-| E6 | `create` bindings, or the `bind`/`escalate` verbs → self-grant | CRITICAL |
+| E6 | Write bindings, or hold `bind`/`escalate` with the matching write → self-grant | CRITICAL |
 | E7 | `update`/`patch` roles → rewrite your own permissions | CRITICAL |
 | E8 | `update`/`patch` workload controllers → run as their SA | HIGH |
 | E9 | `create serviceaccounts/token` → mint another identity's token | HIGH |
-| E10 | `nodes/proxy` → the kubelet API → every pod on the node | CRITICAL |
+| E10 | `nodes/proxy`, even with only `get` → the kubelet API → every pod on the node | CRITICAL |
 | E11 | Create + approve a CSR → a client cert for any user or group | CRITICAL |
-| E12 | Write admission webhooks → rewrite every object admitted | CRITICAL |
+| E12 | Write admission webhooks or a MutatingAdmissionPolicy → rewrite every object admitted | CRITICAL |
 | E13 | Write the provider's identity-mapping ConfigMap in `kube-system` | CRITICAL |
 | E14 | `create persistentvolumes` → a hostPath PV → the node filesystem | HIGH |
+| E15 | `update`/`patch namespaces` → remove the pod-security label | MEDIUM |
+| E16 | Create a Tekton, Argo or Flux resource → act as its controller | HIGH |
+
+Bastion ships the rules of the **31 roles Kubernetes creates by itself**, so a
+binding to `cluster-admin`, `admin` or `edit` is understood although no manifest
+defines them. It also knows the **groups the API server assigns implicitly**: a
+role granted to `system:serviceaccounts:app` reaches every account in `app`.
+
+**Boundary (X1, C1)** an internet-facing workload (LoadBalancer, NodePort,
+Ingress or Gateway route) at the start of a path, and a cloud identity (EKS IRSA,
+GKE or Azure workload identity) that another subject can become.
 
 **Pod security (P1–P8)** privileged containers, host namespaces and
 `shareProcessNamespace`, hostPath mounts, privilege escalation, capabilities,
@@ -294,16 +391,18 @@ Read these before you rely on a clean scan. They are in the report too, and in
    repository, bindings defined elsewhere do not exist as far as it is concerned.
 2. **Admission enforcement is assumed absent unless it is in the input.** Bastion
    parses `pod-security.kubernetes.io/enforce` labels, Kyverno policies (mode and
-   target) and Gatekeeper Constraints, and silences E2 only for a policy it can
-   *prove* blocks a privileged pod — an enforcing pod-security policy, not an
-   audit-mode or unrelated one. It still cannot see a webhook deployed outside the
-   scanned files, does not parse Kyverno namespace selectors, and does not
+   target) and Gatekeeper Constraints, and silences E2 only where they *provably*
+   block both privileged pods and `hostPath` mounts. Audit mode, or blocking only
+   one of the two, is not enough. It still cannot see a webhook deployed outside the
+   scanned files, does not resolve label selectors in those policies, and does not
    evaluate CEL `ValidatingAdmissionPolicy`; those are the false-negative-safe
    direction (E2 keeps firing). Rule E2's MEDIUM confidence exists for exactly
    this reason, the assumption is printed in every report, and the scope limits
    are logged in [`docs/ROADMAP.md`](docs/ROADMAP.md).
-3. **Aggregated ClusterRoles are resolved only from the provided manifests.** In
-   a real cluster the aggregation controller sees ClusterRoles Bastion does not.
+3. **Built-in roles are the upstream defaults.** Bastion uses the rules shipped
+   with Kubernetes 1.36. If your manifests define a role with the same name, yours
+   wins; if someone edited `edit` by hand in the cluster, only an export shows it.
+   Aggregated ClusterRoles are resolved from the provided manifests.
 4. **Paths are permission-derived possibility, not observed activity.** Bastion
    reports the path. It never walks it, and it contains no code that could.
 5. **Conjunctions are approximated.** Some escalations need two permissions at
@@ -313,10 +412,14 @@ Read these before you rely on a clean scan. They are in the report too, and in
    both were found. A hypergraph would model it exactly; this does not.
 6. **A clean scan is evidence, not proof.**
 7. **Real-chart paths are short and often inherent.** Calibrated against 9 real
-   public Helm charts (368 manifests), most paths are 1–2 hops, and many are
+   public Helm charts (374 manifests), most paths are 1–2 hops, and many are
    admission controllers that legitimately need the permission. Bastion names and
    explains the route; whether to act is your call. See
    [`docs/CALIBRATION.md`](docs/CALIBRATION.md).
+
+8. **Custom-resource and cloud paths stop at what manifests say.** E16 does not
+   read Argo CD project restrictions, and C1 does not know what a cloud role may
+   do.
 
 Bastion belongs *upstream* of admission control, not instead of it. Kyverno and
 Gatekeeper stop a deployment; Bastion is a report that helps you review one.
@@ -328,27 +431,32 @@ Gatekeeper stop a deployment; Bastion is a report that helps you review one.
 | | Offline / pre-merge | Attack paths | Cross-linkage | Per-edge justification |
 |---|---|---|---|---|
 | **Bastion** | yes | yes | yes | yes |
+| kubesplaining | yes (cluster snapshot; live too) | yes | partial | yes |
+| kube-chainsaw | yes (live too) | chains | partial | rule descriptions |
 | KubeHound | no (live cluster) | yes, 26 edge types | partial | via Gremlin queries |
 | rbac-police | partial (collected JSON) | no, per-identity | no | policy descriptions |
 | KubiScan | no (live cluster) | no | no | no |
 | rbac-tool | no (live cluster) | visualisation only | no | no |
 | Trivy / Checkov / kube-score | yes | no | no | n/a |
 
-KubeHound sees runtime truth Bastion can only infer, and its container-escape
-taxonomy is deeper. rbac-police's policies are user-extensible in Rego; Bastion's
-are Python. rbac-tool generates least-privilege Roles; Bastion only tells you
+[kubesplaining](https://github.com/0hardik1/kubesplaining) is the closest
+alternative: more rules, live collection and EKS support. Bastion's differences
+are the merge-time diff on plain manifests, the measured fix plan, and output
+that is byte-identical between runs. KubeHound sees runtime truth Bastion can only
+infer, and its container-escape taxonomy is deeper. rbac-police's policies are
+full Rego; Bastion's custom rules only match permissions. rbac-tool generates least-privilege Roles; Bastion only tells you
 which rule to delete. Full honest write-up, including which of their ideas were
 adopted here: [`docs/PRIOR_ART.md`](docs/PRIOR_ART.md).
 
 **Measured head-to-head.** Run on nine real public Helm charts, kube-score
 produced 408 findings and **zero** about RBAC or escalation paths — it lints pods
-one at a time. Bastion found 47 escalation paths on the same input, including
+one at a time. Bastion found 72 escalation paths on the same input, including
 `argo-cd/argocd-application-controller → cluster-admin` and
 `cert-manager/cert-manager-cainjector → cluster-admin`. Full method and numbers:
 [`docs/COMPARISON.md`](docs/COMPARISON.md).
 
 <p align="center">
-  <img src="docs/images/three-facts.svg" alt="9 real Helm charts scanned. 0 RBAC findings from a popular linter. 47 escalation paths found by Bastion." width="90%">
+  <img src="docs/images/three-facts.svg" alt="9 real Helm charts scanned. 0 RBAC findings from a popular linter. 72 escalation paths found by Bastion." width="90%">
 </p>
 
 ---
@@ -361,13 +469,15 @@ flowchart LR
         L[loader<br/>line numbers] --> RB[rbac]
         L --> WL[workloads]
         L --> NW[network]
+        L --> EX[exposure]
     end
     subgraph core["core/"]
-        G[privilege graph<br/>deterministic BFS]
+        G[privilege graph<br/>deterministic search]
         RK[risk model<br/>path-aware scoring]
     end
     subgraph rules["rules/"]
-        E[escalation E1–E14]
+        E[escalation E1–E16]
+        X[boundary X1, C1]
         P[podsec P1–P8]
         N[isolation N1–N3]
         H[hygiene H1–H5]
@@ -376,10 +486,13 @@ flowchart LR
         J[JSON]
         HT[HTML + inline SVG]
         SA[SARIF 2.1.0]
+        MD[Markdown]
     end
     RB --> G
     WL --> G
     NW --> G
+    EX --> X
+    G --> X --> RK
     G --> E --> G
     G --> P
     G --> RK
@@ -387,6 +500,7 @@ flowchart LR
     RK --> J
     RK --> HT
     RK --> SA
+    RK --> MD
     style G fill:#eaf4ec,stroke:#3f8f57
     style RK fill:#e8effb,stroke:#2f5fbf
 ```
@@ -402,13 +516,13 @@ Two design decisions worth knowing:
   library guarantees stable iteration order across versions, and unstable path
   ordering breaks CI diffs and erodes trust. Bastion sorts nodes and edges by an
   explicit composite key *before every expansion*.
-- **Path finding is breadth-first over simple paths.** Cycles are harmless by
-  construction rather than by a separate detector, results arrive shortest-first,
-  and three bounds (`--max-depth`, alternates per terminal, a global expansion
-  budget) mean a pathological input degrades into a truncated-but-honest report
-  rather than a hang.
+- **The shortest path is always found.** A backward pass labels every node with its
+  exact distance to each target, and the forward search follows those labels. A
+  budget limits only how many *alternate* routes are listed, so a large input can
+  shorten the detail but never hide that a route exists. A synthetic tree of 1,000
+  workloads scans in about 5 seconds on a laptop.
 
-Determinism is tested across all three formats, including path ordering.
+Determinism is tested across every format, including path ordering.
 
 ---
 
@@ -421,13 +535,17 @@ misconfigured *declarative manifests*, never exploit tooling, enforced by
 
 ```bash
 pip install -e ".[dev]"
-pytest                                   # 530+ tests
+pytest
 ruff check . && mypy src/bastion
 python tools/generate_docs_assets.py     # after changing report rendering
 ```
 
 Good first issues: add an escalation rule, add a controller kind to
 `POD_SPEC_PATHS`, or improve a false-positive note.
+
+The [escalation conformance suite](tests/fixtures/conformance/README.md) pairs each
+risk in the Kubernetes RBAC good-practices page with a safe neighbour that must
+stay silent. It is tool-neutral: point any analyser at it.
 
 ---
 
@@ -445,7 +563,8 @@ guarantee below is enforced by a test in
   verified bounded; deep nesting is caught as malformed, not a crash; regexes are
   proven non-backtracking.
 - **No report injection.** Every user value is HTML-escaped in HTML/SVG; JSON and
-  SARIF unicode-escape `< > &` so they are safe even embedded in a web UI.
+  SARIF unicode-escape `< > &` so they are safe even embedded in a web UI; Markdown
+  output neutralises links, images, HTML and `@mentions`.
 - **Secrets never leak.** Parsers never read Secret `data`/`stringData`; output is
   scrubbed of tokens and base64 blobs as a second layer.
 - **No path escape.** Directory symlinks are not followed; non-regular files are
@@ -468,6 +587,7 @@ project on an unverified finding.
 | [`docs/PRIOR_ART.md`](docs/PRIOR_ART.md) | Honest comparison with existing tools, and which of their ideas were adopted |
 | [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) | Bastion's threat model for itself, and how each guarantee is enforced |
 | [`SECURITY.md`](SECURITY.md) | Vulnerability reporting policy and the hardening guarantees |
+| [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md) | Suppressions, custom rules and baselines |
 | [`docs/CI_RECIPES.md`](docs/CI_RECIPES.md) | Gate recipes for GitHub, GitLab, Jenkins, pre-commit |
 | [`docs/CALIBRATION.md`](docs/CALIBRATION.md) | Results of calibrating against 9 real public Helm charts |
 | [`docs/COMPARISON.md`](docs/COMPARISON.md) | Reproducible head-to-head vs kube-score and checkov |

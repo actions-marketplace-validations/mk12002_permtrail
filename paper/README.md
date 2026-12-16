@@ -36,3 +36,7 @@ This is a **draft**. It reflects the repository at the time of writing; treat th
 evaluation numbers as reproducible-with-the-harness, not frozen. Once a release is
 cut and a Zenodo DOI minted (see [`../RELEASING.md`](../RELEASING.md)), cite the
 DOI in the paper's Availability section.
+
+> **The draft describes the August 2026 engine.** Its fourteen primitives and its
+> evaluation numbers (210 findings, 49 paths) predate rules E15, E16, X1 and C1.
+> Update both from `docs/CALIBRATION.md` before submitting.

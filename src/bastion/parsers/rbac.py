@@ -13,13 +13,23 @@ The subtle parts, each of which has a dedicated unit test:
   narrower, and the escalation rules must honour it or they over-report.
 * **Aggregation.** ``aggregationRule`` unions in rules from matching
   ClusterRoles - but only from ClusterRoles present in the provided manifests,
-  which is stated as an assumption in every report.
+  plus the ones Kubernetes ships, which is stated as an assumption in every
+  report.
+* **Built-in roles.** ``cluster-admin``, ``admin``, ``edit`` and ``view`` exist in
+  every cluster and in almost no repository. Their upstream definitions are
+  vendored, so a binding to one resolves instead of looking like dead config.
+* **Implicit groups.** Every ServiceAccount belongs to ``system:serviceaccounts``,
+  its namespace's group and ``system:authenticated`` without any binding saying so.
 """
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from functools import cache
+from importlib import resources
+from typing import Any
 
 from bastion.core.models import Evidence, NodeRef
 from bastion.parsers.loader import LoadedDocument, index_line, line_of
@@ -35,6 +45,18 @@ CLUSTER_ADMIN_ROLE = "cluster-admin"
 
 #: Subjects that represent unauthenticated or anonymous access.
 ANONYMOUS_SUBJECTS = frozenset({"system:anonymous", "system:unauthenticated"})
+
+#: Every ServiceAccount is a member of this group...
+ALL_SERVICE_ACCOUNTS_GROUP = "system:serviceaccounts"
+#: ...and of this one, suffixed with its namespace.
+SERVICE_ACCOUNT_GROUP_PREFIX = "system:serviceaccounts:"
+#: Every authenticated identity - ServiceAccounts and users alike - is in here.
+AUTHENTICATED_GROUP = "system:authenticated"
+
+#: Username of a ServiceAccount: this prefix, then ``namespace:name``.
+SERVICE_ACCOUNT_USER_PREFIX = "system:serviceaccount:"
+#: Members of this group bypass RBAC entirely.
+MASTERS_GROUP = "system:masters"
 
 #: Built-in roles it is normal (and safe) for anonymous subjects to hold.
 DISCOVERY_ROLES = frozenset({"system:public-info-viewer", "system:discovery"})
@@ -68,6 +90,8 @@ CLUSTER_SCOPED_RESOURCES: frozenset[str] = frozenset(
         "validatingwebhookconfigurations",
         "validatingadmissionpolicies",
         "validatingadmissionpolicybindings",
+        "mutatingadmissionpolicies",
+        "mutatingadmissionpolicybindings",
         "customresourcedefinitions",
         "apiservices",
         "storageclasses",
@@ -104,6 +128,19 @@ POD_CONTROLLER_RESOURCES = frozenset(
 # --------------------------------------------------------------------------
 
 
+def is_implicit_group(name: str) -> bool:
+    """A group the API server adds identities to by itself.
+
+    These carry a ``system:`` prefix but are not infrastructure: binding a role
+    to one hands it to every workload (or every user) it covers, which is the
+    opposite of a subject it would be safe to ignore.
+    """
+    return name in (
+        ALL_SERVICE_ACCOUNTS_GROUP,
+        AUTHENTICATED_GROUP,
+    ) or name.startswith(SERVICE_ACCOUNT_GROUP_PREFIX)
+
+
 def _str_list(value: object) -> tuple[str, ...]:
     if value is None:
         return ()
@@ -124,6 +161,8 @@ class PolicyRule:
     resource_names: tuple[str, ...] = ()
     non_resource_urls: tuple[str, ...] = ()
     line: int = 1
+    #: Set when the rule came from another file than the role it was merged into.
+    file: str | None = None
 
     @staticmethod
     def from_mapping(raw: object, line: int) -> PolicyRule:
@@ -204,6 +243,8 @@ class SubjectRef:
 
     @property
     def is_system(self) -> bool:
+        if self.is_anonymous or (self.kind == "Group" and is_implicit_group(self.name)):
+            return False
         if self.name.startswith("system:"):
             return True
         return self.kind == "ServiceAccount" and (self.namespace or "") in SYSTEM_NAMESPACES
@@ -225,6 +266,45 @@ class SubjectRef:
         return f"{self.kind} {self.name}"
 
 
+@dataclass(frozen=True)
+class LabelSelector:
+    """A Kubernetes label selector: ``matchLabels`` plus ``matchExpressions``."""
+
+    match_labels: tuple[tuple[str, str], ...] = ()
+    #: (key, operator, values)
+    match_expressions: tuple[tuple[str, str, tuple[str, ...]], ...] = ()
+
+    @staticmethod
+    def from_mapping(raw: object) -> LabelSelector:
+        raw = raw if isinstance(raw, dict) else {}
+        labels = raw.get("matchLabels")
+        labels = labels if isinstance(labels, dict) else {}
+        expressions = raw.get("matchExpressions")
+        expressions = expressions if isinstance(expressions, list) else []
+        return LabelSelector(
+            tuple(sorted((str(k), str(v)) for k, v in labels.items())),
+            tuple(
+                (str(e.get("key", "")), str(e.get("operator", "")), _str_list(e.get("values")))
+                for e in expressions
+                if isinstance(e, dict)
+            ),
+        )
+
+    def matches(self, labels: dict[str, str]) -> bool:
+        if any(labels.get(k) != v for k, v in self.match_labels):
+            return False
+        for key, operator, values in self.match_expressions:
+            if operator == "In" and labels.get(key) not in values:
+                return False
+            if operator == "NotIn" and labels.get(key) in values:
+                return False
+            if operator == "Exists" and key not in labels:
+                return False
+            if operator == "DoesNotExist" and key in labels:
+                return False
+        return True
+
+
 @dataclass
 class RoleDef:
     """A Role or ClusterRole."""
@@ -235,9 +315,12 @@ class RoleDef:
     evidence: Evidence
     is_cluster_role: bool
     labels: dict[str, str] = field(default_factory=dict)
-    aggregation_selectors: tuple[dict[str, str], ...] = ()
+    aggregation_selectors: tuple[LabelSelector, ...] = ()
     #: Rules pulled in by an ``aggregationRule``, kept separate for reporting.
     aggregated_rules: tuple[PolicyRule, ...] = ()
+    #: True for a ClusterRole Kubernetes ships itself, resolved from the vendored
+    #: upstream definitions because the scanned manifests do not declare it.
+    builtin: bool = False
 
     @property
     def kind(self) -> str:
@@ -300,6 +383,11 @@ class ServiceAccountDef:
     #: namespace, which is not usually present in a manifest set but always
     #: exists in the cluster.
     synthetic: bool = False
+    #: True for an account no manifest declares but a binding or workload names.
+    #: It is a real takeover target; it is also what rule H4 reports.
+    undeclared: bool = False
+    #: (provider, identity) pairs from workload-identity annotations.
+    cloud_identities: tuple[tuple[str, str], ...] = ()
 
     def to_node(self) -> NodeRef:
         return NodeRef.service_account(self.name, self.namespace)
@@ -328,6 +416,8 @@ class Grant:
     binding_kind: str
     binding_name: str
     evidence: Evidence
+    #: The role is one Kubernetes ships, so the fix is the binding, not the role.
+    role_builtin: bool = False
 
     @property
     def cluster_wide(self) -> bool:
@@ -348,7 +438,11 @@ class Grant:
         return "cluster-wide" if self.cluster_wide else f"namespace {self.namespace}"
 
     def provenance(self) -> str:
-        return f"{self.role_kind} {self.role_name} via {self.binding_kind} {self.binding_name}"
+        builtin = "built-in " if self.role_builtin else ""
+        return (
+            f"{builtin}{self.role_kind} {self.role_name} via "
+            f"{self.binding_kind} {self.binding_name}"
+        )
 
 
 # --------------------------------------------------------------------------
@@ -370,13 +464,12 @@ def parse_policy_rules(doc: LoadedDocument) -> tuple[PolicyRule, ...]:
 def parse_role(doc: LoadedDocument) -> RoleDef:
     is_cluster_role = doc.kind == "ClusterRole"
     aggregation = doc.body.get("aggregationRule")
-    selectors: list[dict[str, str]] = []
+    selectors: list[LabelSelector] = []
     if isinstance(aggregation, dict):
-        for selector in aggregation.get("clusterRoleSelectors") or []:
+        raw_selectors = aggregation.get("clusterRoleSelectors")
+        for selector in raw_selectors if isinstance(raw_selectors, list) else []:
             if isinstance(selector, dict):
-                match_labels = selector.get("matchLabels")
-                if isinstance(match_labels, dict):
-                    selectors.append({str(k): str(v) for k, v in match_labels.items()})
+                selectors.append(LabelSelector.from_mapping(selector))
     return RoleDef(
         name=doc.name,
         namespace=None if is_cluster_role else (doc.namespace or "default"),
@@ -404,8 +497,14 @@ def parse_subjects(doc: LoadedDocument) -> tuple[SubjectRef, ...]:
         namespace = str(namespace_raw) if namespace_raw else None
         if kind == "ServiceAccount" and namespace is None:
             namespace = doc.namespace or "default"
+        if kind == "User" and name.startswith(SERVICE_ACCOUNT_USER_PREFIX):
+            # A token authenticates as this username, so the binding is to the
+            # ServiceAccount itself, spelled differently.
+            account_namespace, _, account = name[len(SERVICE_ACCOUNT_USER_PREFIX) :].partition(":")
+            if account_namespace and account:
+                kind, name, namespace = "ServiceAccount", account, account_namespace
         subjects.append(SubjectRef(kind, name, namespace))
-    return tuple(subjects)
+    return tuple(dict.fromkeys(subjects))
 
 
 def parse_binding(doc: LoadedDocument) -> BindingDef:
@@ -423,6 +522,26 @@ def parse_binding(doc: LoadedDocument) -> BindingDef:
     )
 
 
+#: Annotation -> provider for the managed-Kubernetes workload identity schemes.
+CLOUD_IDENTITY_ANNOTATIONS: dict[str, str] = {
+    "eks.amazonaws.com/role-arn": "AWS IAM role",
+    "iam.gke.io/gcp-service-account": "GCP service account",
+    "azure.workload.identity/client-id": "Azure client ID",
+}
+
+
+def _cloud_identities(doc: LoadedDocument) -> tuple[tuple[str, str], ...]:
+    metadata = doc.body.get("metadata")
+    annotations = metadata.get("annotations") if isinstance(metadata, dict) else None
+    if not isinstance(annotations, dict):
+        return ()
+    return tuple(
+        (provider, str(annotations[key]))
+        for key, provider in CLOUD_IDENTITY_ANNOTATIONS.items()
+        if annotations.get(key)
+    )
+
+
 def parse_service_account(doc: LoadedDocument) -> ServiceAccountDef:
     automount = doc.body.get("automountServiceAccountToken")
     return ServiceAccountDef(
@@ -430,6 +549,7 @@ def parse_service_account(doc: LoadedDocument) -> ServiceAccountDef:
         namespace=doc.namespace or "default",
         evidence=doc.evidence,
         automount_token=bool(automount) if isinstance(automount, bool) else None,
+        cloud_identities=_cloud_identities(doc),
     )
 
 
@@ -442,7 +562,10 @@ def parse_service_account(doc: LoadedDocument) -> ServiceAccountDef:
 class RBACIndex:
     """Parsed RBAC, resolved into flat :class:`Grant` records."""
 
+    #: Roles the scanned manifests declare.
     roles: dict[tuple[str, str, str], RoleDef] = field(default_factory=dict)
+    #: ClusterRoles Kubernetes ships, by name, minus any the manifests declare.
+    builtin_roles: dict[str, RoleDef] = field(default_factory=dict)
     bindings: list[BindingDef] = field(default_factory=list)
     service_accounts: dict[tuple[str, str], ServiceAccountDef] = field(default_factory=dict)
     grants: list[Grant] = field(default_factory=list)
@@ -451,12 +574,16 @@ class RBACIndex:
     dangling: list[tuple[BindingDef, str]] = field(default_factory=list)
     #: Secrets of type kubernetes.io/service-account-token, mapping to their SA.
     sa_token_secrets: dict[tuple[str, str], str] = field(default_factory=dict)
+    #: Things about the input the reader has to know, shown in the report.
+    warnings: list[str] = field(default_factory=list)
+    _grant_index: tuple[int, dict[tuple[str, str, str], list[Grant]]] | None = None
 
     # -- lookups ----------------------------------------------------------
 
     def role(self, kind: str, name: str, namespace: str | None) -> RoleDef | None:
         if kind == "ClusterRole":
-            return self.roles.get(("ClusterRole", "", name))
+            declared = self.roles.get(("ClusterRole", "", name))
+            return declared if declared is not None else self.builtin_roles.get(name)
         return self.roles.get(("Role", namespace or "", name))
 
     def subjects(self, include_system: bool = False) -> list[SubjectRef]:
@@ -484,46 +611,17 @@ class RBACIndex:
         return accounts
 
     def grants_for(self, subject: SubjectRef) -> list[Grant]:
-        return [g for g in self.grants if g.subject.key == subject.key]
+        """Every grant this subject holds, directly or through an implicit group."""
+        keys = {subject.key} | {("Group", "", name) for name in implicit_groups(subject)}
+        return [g for key in sorted(keys) for g in self._grants_by_subject().get(key, ())]
 
-    def matching_grants(
-        self,
-        verbs: Iterable[str],
-        resources: Iterable[str],
-        api_groups: Iterable[str] = (CORE_GROUP,),
-        include_system: bool = False,
-        namespaces: Sequence[str] | None = None,
-    ) -> list[Grant]:
-        """Every grant that permits any (verb, resource, apiGroup) combination.
-
-        Deterministically ordered by subject then evidence location.
-        """
-        verbs = tuple(verbs)
-        resources = tuple(resources)
-        api_groups = tuple(api_groups)
-        matched: list[Grant] = []
-        for grant in self.grants:
-            if not include_system and grant.subject.is_system:
-                continue
-            if namespaces and grant.namespace is not None and grant.namespace not in namespaces:
-                continue
-            if any(
-                grant.matches(verb, resource, group)
-                for verb in verbs
-                for resource in resources
-                for group in api_groups
-            ):
-                matched.append(grant)
-        matched.sort(
-            key=lambda g: (
-                g.subject.key,
-                g.namespace or "",
-                g.evidence.file,
-                g.evidence.line,
-                g.role_name,
-            )
-        )
-        return matched
+    def _grants_by_subject(self) -> dict[tuple[str, str, str], list[Grant]]:
+        if self._grant_index is None or self._grant_index[0] != len(self.grants):
+            by_subject: dict[tuple[str, str, str], list[Grant]] = {}
+            for grant in self.grants:
+                by_subject.setdefault(grant.subject.key, []).append(grant)
+            self._grant_index = (len(self.grants), by_subject)
+        return self._grant_index[1]
 
     def scope_namespaces(self, grant: Grant) -> list[str]:
         """Namespaces a grant reaches: its own, or all known ones if cluster-wide."""
@@ -532,9 +630,65 @@ class RBACIndex:
         return sorted(self.namespaces)
 
 
+def implicit_groups(subject: SubjectRef) -> tuple[str, ...]:
+    """Groups the API server places this subject in without any binding."""
+    if subject.kind == "ServiceAccount":
+        return (
+            ALL_SERVICE_ACCOUNTS_GROUP,
+            f"{SERVICE_ACCOUNT_GROUP_PREFIX}{subject.namespace or 'default'}",
+            AUTHENTICATED_GROUP,
+        )
+    if subject.kind == "User":
+        return ("system:unauthenticated",) if subject.is_anonymous else (AUTHENTICATED_GROUP,)
+    return ()
+
+
+@cache
+def _builtin_payload() -> dict[str, Any]:
+    source = resources.files("bastion.data").joinpath("builtin_cluster_roles.json")
+    payload: dict[str, Any] = json.loads(source.read_text(encoding="utf-8"))
+    return payload
+
+
+def builtin_roles_version() -> str:
+    """The Kubernetes release the vendored ClusterRoles were taken from."""
+    return str(_builtin_payload()["kubernetesVersion"])
+
+
+def _load_builtin_roles(declared: Iterable[str]) -> dict[str, RoleDef]:
+    """Fresh :class:`RoleDef` objects for every built-in role not in ``declared``.
+
+    A manifest that declares its own ``edit`` wins: it is what the cluster has.
+    """
+    skip = set(declared)
+    result: dict[str, RoleDef] = {}
+    for raw in _builtin_payload()["clusterRoles"]:
+        name = raw["name"]
+        if name in skip:
+            continue
+        aggregation = raw.get("aggregationRule") or {}
+        result[name] = RoleDef(
+            name=name,
+            namespace=None,
+            rules=tuple(PolicyRule.from_mapping(rule, 1) for rule in raw["rules"]),
+            evidence=Evidence(
+                file="<built-in>", line=1, resource_ref=f"ClusterRole/{name}"
+            ),
+            is_cluster_role=True,
+            labels=dict(raw.get("labels") or {}),
+            aggregation_selectors=tuple(
+                LabelSelector.from_mapping(s)
+                for s in aggregation.get("clusterRoleSelectors") or []
+            ),
+            builtin=True,
+        )
+    return result
+
+
 def build_rbac_index(
     documents: Sequence[LoadedDocument],
     extra_namespaces: Iterable[str] = (),
+    workload_accounts: Iterable[tuple[str, str, Evidence]] = (),
 ) -> RBACIndex:
     """Parse RBAC documents and resolve every binding into flat grants."""
     index = RBACIndex()
@@ -554,16 +708,24 @@ def build_rbac_index(
                 if role.is_cluster_role
                 else ("Role", role.namespace or "", role.name)
             )
-            index.roles[key] = role
+            earlier = index.roles.get(key)
+            index.roles[key] = role if earlier is None else _merge_roles(earlier, role, index)
         elif doc.kind in ("RoleBinding", "ClusterRoleBinding"):
             index.bindings.append(parse_binding(doc))
         elif doc.kind == "ServiceAccount":
             sa = parse_service_account(doc)
-            index.service_accounts[(sa.namespace, sa.name)] = sa
+            known = index.service_accounts.get((sa.namespace, sa.name))
+            index.service_accounts[(sa.namespace, sa.name)] = (
+                sa if known is None else _merge_accounts(known, sa)
+            )
         elif doc.kind == "Secret":
             _record_sa_token_secret(doc, index)
 
+    index.builtin_roles = _load_builtin_roles(
+        role.name for role in index.roles.values() if role.is_cluster_role
+    )
     _resolve_aggregation(index)
+    _synthesise_referenced_service_accounts(index, workload_accounts)
     _synthesise_default_service_accounts(index)
     _resolve_bindings(index)
     index.grants.sort(
@@ -578,6 +740,49 @@ def build_rbac_index(
         )
     )
     return index
+
+
+def _merge_roles(first: RoleDef, second: RoleDef, index: RBACIndex) -> RoleDef:
+    """Two manifests for one role, usually an overlay next to its base.
+
+    Which one is applied cannot be known from the files, so the role gets the
+    rules of both. Letting the last file win made a cluster-admin role vanish
+    behind a harmless one, with nothing in the report to say so.
+    """
+    seen = {_rule_identity(rule) for rule in first.rules}
+    extra = tuple(
+        replace(rule, file=second.evidence.file)
+        for rule in second.rules
+        if _rule_identity(rule) not in seen
+    )
+    missing = {_rule_identity(rule) for rule in second.rules} != seen
+    if missing:
+        scope = f" in namespace {first.namespace}" if first.namespace else ""
+        index.warnings.append(
+            f"{first.kind} {first.name}{scope} is defined differently in "
+            f"{first.evidence.file}:{first.evidence.line} and "
+            f"{second.evidence.file}:{second.evidence.line}. Which one is applied is not "
+            "knowable from the files, so the rules of both are assumed. Scan one rendered "
+            "environment at a time for an exact answer."
+        )
+    return replace(
+        first,
+        rules=first.rules + extra,
+        labels={**second.labels, **first.labels},
+        aggregation_selectors=tuple(
+            dict.fromkeys(first.aggregation_selectors + second.aggregation_selectors)
+        ),
+    )
+
+
+def _merge_accounts(first: ServiceAccountDef, second: ServiceAccountDef) -> ServiceAccountDef:
+    """Keep the more permissive reading: a token is mounted unless both say no."""
+    both_off = first.automount_token is False and second.automount_token is False
+    return replace(
+        first,
+        automount_token=False if both_off else None,
+        cloud_identities=tuple(dict.fromkeys(first.cloud_identities + second.cloud_identities)),
+    )
 
 
 def _record_sa_token_secret(doc: LoadedDocument, index: RBACIndex) -> None:
@@ -595,23 +800,75 @@ def _record_sa_token_secret(doc: LoadedDocument, index: RBACIndex) -> None:
 def _resolve_aggregation(index: RBACIndex) -> None:
     """Union rules from ClusterRoles matching an aggregationRule's selectors.
 
-    Resolved only from ClusterRoles present in the input - stated as an
-    assumption in every report, because in a live cluster the controller sees
-    ClusterRoles Bastion cannot.
+    Resolved from the manifests plus the roles Kubernetes ships, and followed
+    transitively: ``admin`` aggregates ``edit``, which itself aggregates every
+    role labelled ``aggregate-to-edit`` - including one a manifest adds.
     """
-    cluster_roles = [r for r in index.roles.values() if r.is_cluster_role]
-    for role in cluster_roles:
+    cluster_roles = sorted(
+        [r for r in index.roles.values() if r.is_cluster_role] + list(index.builtin_roles.values()),
+        key=lambda r: r.name,
+    )
+    resolved: dict[str, tuple[PolicyRule, ...]] = {}
+
+    def effective(role: RoleDef, active: frozenset[str]) -> tuple[PolicyRule, ...]:
+        if role.name in resolved:
+            return resolved[role.name]
         if not role.aggregation_selectors:
-            continue
+            return role.rules
+        active = active | {role.name}
+        # A live export already carries the controller's aggregated rules, so
+        # identical ones are collected once.
+        seen = {_rule_identity(rule) for rule in role.rules}
         collected: list[PolicyRule] = []
-        for candidate in sorted(cluster_roles, key=lambda r: r.name):
-            if candidate.name == role.name or not candidate.labels:
+        for candidate in cluster_roles:
+            if candidate.name in active:
                 continue
-            for selector in role.aggregation_selectors:
-                if all(candidate.labels.get(k) == v for k, v in selector.items()):
-                    collected.extend(candidate.rules)
-                    break
+            if not any(s.matches(candidate.labels) for s in role.aggregation_selectors):
+                continue
+            for rule in effective(candidate, active):
+                identity = _rule_identity(rule)
+                if identity not in seen:
+                    seen.add(identity)
+                    collected.append(rule)
         role.aggregated_rules = tuple(collected)
+        combined = role.rules + role.aggregated_rules
+        if len(active) == 1:  # complete: no cycle was cut to get here
+            resolved[role.name] = combined
+        return combined
+
+    for role in cluster_roles:
+        effective(role, frozenset())
+
+
+def _rule_identity(rule: PolicyRule) -> tuple[tuple[str, ...], ...]:
+    return (rule.api_groups, rule.resources, rule.verbs, rule.resource_names, rule.non_resource_urls)
+
+
+def _synthesise_referenced_service_accounts(
+    index: RBACIndex, workload_accounts: Iterable[tuple[str, str, Evidence]]
+) -> None:
+    """Accounts a binding or a workload names but no manifest declares.
+
+    They are as reachable as declared ones. Leaving them out meant a pod creator
+    in the same namespace was reported as unable to become them.
+    """
+    referenced = [
+        (subject.namespace or "default", subject.name, binding.evidence)
+        for binding in index.bindings
+        for subject in binding.subjects
+        if subject.kind == "ServiceAccount"
+    ]
+    for namespace, name, evidence in [*referenced, *workload_accounts]:
+        index.namespaces.add(namespace)
+        if (namespace, name) in index.service_accounts:
+            continue
+        index.service_accounts[(namespace, name)] = ServiceAccountDef(
+            name=name,
+            namespace=namespace,
+            evidence=evidence,
+            synthetic=True,
+            undeclared=name != "default",
+        )
 
 
 def _synthesise_default_service_accounts(index: RBACIndex) -> None:
@@ -650,7 +907,7 @@ def _resolve_bindings(index: RBACIndex) -> None:
                 (
                     binding,
                     f"roleRef {binding.role_kind}/{binding.role_name} is not defined in the "
-                    "scanned manifests",
+                    "scanned manifests and is not a role Kubernetes ships",
                 )
             )
             continue
@@ -671,6 +928,7 @@ def _resolve_bindings(index: RBACIndex) -> None:
                         binding_kind=binding.kind,
                         binding_name=binding.name,
                         evidence=binding.evidence,
+                        role_builtin=role.builtin,
                     )
                 )
 

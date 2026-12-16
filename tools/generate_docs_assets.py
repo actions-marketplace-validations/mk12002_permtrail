@@ -399,14 +399,14 @@ def three_facts_svg() -> str:
     facts = [
         ("9", "real Helm charts scanned", "#2f5fbf"),
         ("0", "RBAC findings from kube-score", "#bf3f3f"),
-        ("47", "escalation paths Bastion found", "#2e8b57"),
+        ("72", "escalation paths Bastion found", "#2e8b57"),
     ]
     col = W // 3
     p = [
         f'<svg viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" '
         'aria-labelledby="tf-title" xmlns="http://www.w3.org/2000/svg">',
         '<title id="tf-title">9 charts scanned, 0 RBAC findings from a linter, '
-        '47 escalation paths from Bastion</title>',
+        '72 escalation paths from Bastion</title>',
         "<style>"
         '.big{font:800 52px -apple-system,"Segoe UI",Roboto,sans-serif}'
         '.cap{font:600 13px -apple-system,"Segoe UI",Roboto,sans-serif;fill:#5a6478}'

@@ -44,6 +44,13 @@ from bastion.core.models import (
 #: manifest *is* the compromise.
 DIRECT_ADMIN_RULES: frozenset[str] = frozenset({"H2", "H5"})
 
+#: Workload rules that describe hardening rather than a step in a chain. Being on
+#: a path makes them one level more urgent, never a P0: a missing memory limit on
+#: a pod two hops from cluster-admin is not a reason to stop a merge.
+CONTEXT_ONLY_RULES: frozenset[str] = frozenset(
+    {"P4", "P5", "P6", "P7", "P8", "N3", "H3"}
+)
+
 #: Escalation rules that become P0 when their grant is cluster-scoped, because
 #: the subject can rewrite cluster RBAC itself, mint an arbitrary identity, or
 #: intercept every request to the API server.
@@ -66,6 +73,11 @@ BASE_PRIORITY: dict[str, Priority] = {
     "E12": Priority.P1,
     "E13": Priority.P1,
     "E14": Priority.P1,
+    "E15": Priority.P2,
+    "E16": Priority.P2,
+    # Boundary - X1 only fires on a complete path, so the path decides.
+    "X1": Priority.P1,
+    "C1": Priority.P1,
     # Pod security - serious misconfiguration, but not a chain on its own.
     "P1": Priority.P2,
     "P2": Priority.P2,
@@ -151,14 +163,14 @@ def assess_finding(finding: Finding) -> Priority:
     Precedence, in order: direct-admin rules, then terminal criticality and path
     length, then the rule's base priority, then a confidence cap.
     """
-    base = base_priority(finding.rule_id)
+    base = finding.base_priority or base_priority(finding.rule_id)
 
     ctx = finding.path_context
 
     # 1. Rules that hand over administrative power directly. These *are* the
     #    finding to act on, so they outrank everything, including the redundancy
     #    rule below.
-    if finding.rule_id in DIRECT_ADMIN_RULES:
+    if finding.rule_id in DIRECT_ADMIN_RULES and finding.base_priority is None:
         return Priority.P0
 
     # 2. Redundancy: an escalation rule firing on a subject that *already holds*
@@ -177,7 +189,14 @@ def assess_finding(finding: Finding) -> Priority:
         return Priority.P3
 
     # 3. Cluster-scoped grants that permit rewriting cluster RBAC.
-    if finding.rule_id in CLUSTER_SCOPED_P0_RULES and finding.cluster_scoped:
+    #    A rule that set its own base priority has already judged its reach:
+    #    impersonating one named user is not impersonating everyone.
+    if (
+        finding.rule_id in CLUSTER_SCOPED_P0_RULES
+        and finding.cluster_scoped
+        and finding.base_priority is None
+        and finding.confidence is not Confidence.LOW
+    ):
         return Priority.P0
 
     priority = base
@@ -185,7 +204,7 @@ def assess_finding(finding: Finding) -> Priority:
     # 4. Graph context.
     if ctx.on_path and ctx.shortest_path_length is not None:
         criticality = ctx.terminal_criticality or TerminalCriticality.HIGH
-        if ctx.cross_linked:
+        if ctx.cross_linked or finding.rule_id in CONTEXT_ONLY_RULES:
             # Cross-linkage: promote one level, capped. The workload is not
             # itself the escalation primitive; its ServiceAccount is.
             promoted = Priority.from_rank(base.rank - CROSS_LINK_PROMOTION)

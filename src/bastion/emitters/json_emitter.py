@@ -18,6 +18,11 @@ from bastion.rules import catalog
 SCHEMA_VERSION = "bastion-report/1"
 
 
+def rule_specs(report: Report) -> list[catalog.RuleSpec]:
+    """Every rule that could have fired: the catalog, then the user's own."""
+    return [*catalog.ALL_RULES, *(rule.spec for rule in report.custom_rules)]
+
+
 def build_document(report: Report) -> dict[str, Any]:
     """The report as a plain, ordered, JSON-shaped dictionary."""
     report.sort()
@@ -51,6 +56,8 @@ def build_document(report: Report) -> dict[str, Any]:
         },
         "escalationPaths": [p.to_dict() for p in report.paths],
         "findings": [f.to_dict() for f in report.findings],
+        "suppressed": [s.to_dict() for s in report.suppressed],
+        "fixPlan": [s.to_dict() for s in report.fix_plan],
         "warnings": list(report.warnings),
         "assumptions": list(report.assumptions),
         "rules": [
@@ -64,7 +71,7 @@ def build_document(report: Report) -> dict[str, Any]:
                 "remediation": spec.remediation,
                 "falsePositiveNote": spec.false_positive_note,
             }
-            for spec in catalog.ALL_RULES
+            for spec in rule_specs(report)
         ],
     }
     return redact_value(document)  # type: ignore[return-value]

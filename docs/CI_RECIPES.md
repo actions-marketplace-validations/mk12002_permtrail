@@ -29,85 +29,51 @@ on: pull_request
 
 permissions:
   contents: read
+  pull-requests: write          # only for `comment`
 
 jobs:
   escalation-paths:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: mk12002/Bastion@main   # pin a commit SHA, or a tag once released
         with:
-          fetch-depth: 0          # the base branch must be reachable
+          path: manifests
+          base-ref: ${{ github.base_ref }}
+          comment: "true"
+```
 
+The Action fetches the base branch itself, writes the result to the job summary,
+and keeps one pull-request comment up to date. On a pull request from a fork,
+GitHub gives the job a read-only token, so the comment is skipped; the gate and
+the job summary still work.
+
+| Input | Default | |
+|---|---|---|
+| `path` | `.` | Manifest directory, relative to the repository root |
+| `base-ref` | | Branch to compare with. Empty means a full scan |
+| `base` | | A baseline directory you prepared yourself, instead of `base-ref` |
+| `fail-on-new-path` | `true` | The diff gate |
+| `fail-on` | `P0` | The gate for a full scan |
+| `config` | | [Suppressions and custom rules](CONFIGURATION.md). With `base-ref`, read from the base branch |
+| `sarif` | `false` | Upload to code scanning. Needs `security-events: write` |
+| `comment` | `false` | Comment on the pull request. Needs `pull-requests: write` |
+| `version` | | Install this PyPI version instead of the Action's own code |
+
+### The same gate without the Action
+
+```yaml
+    steps:
+      - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
       - run: pip install bastion-k8s
-
       - name: No new routes to cluster-admin
         run: |
-          git worktree add /tmp/base "origin/${GITHUB_BASE_REF}"
-          bastion diff /tmp/base . --fail-on-new-path
-```
-
-### The same gate, via the reusable Action
-
-`action.yml` at the repo root packages the install-and-gate steps, so the whole
-job is three lines. Pass `base` to run the diff gate; omit it to run a full scan
-against `fail-on` (default `P0`).
-
-```yaml
-name: rbac
-on: pull_request
-permissions:
-  contents: read
-jobs:
-  escalation-paths:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Fetch the base branch
-        run: git worktree add /tmp/base "origin/${GITHUB_BASE_REF}"
-      - uses: mk12002/Bastion@v0.1.0
-        with:
-          base: /tmp/base            # diff gate; drop this line for a full scan
-          fail-on-new-path: "true"
-          version: "0.1.0"           # pin; omit for latest
-```
-
-### With a pull-request comment
-
-```yaml
-      - name: Analyse
-        id: bastion
-        run: |
-          git worktree add /tmp/base "origin/${GITHUB_BASE_REF}"
-          bastion diff /tmp/base . --json > diff.json || true
-          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
-          import json, pathlib
-          d = json.loads(pathlib.Path("diff.json").read_text())
-          s = d["summary"]
-          print("## Bastion\n")
-          print(f"**{s['headline']}**\n")
-          print(f"Posture score: {s['postureScoreBaseline']} -> "
-                f"{s['postureScoreCandidate']} ({s['postureScoreDelta']:+d})\n")
-          for p in d["introducedPaths"]:
-              print(f"\n### {p['source']['label']} -> {p['terminal']['label']} "
-                    f"({p['length']} steps)\n")
-              for i, e in enumerate(p["edges"], 1):
-                  print(f"{i}. **{e['edgeType']}** -> `{e['to']['label']}`  ")
-                  print(f"   {e['justification']}  ")
-                  print(f"   _{e['evidence']['file']}:{e['evidence']['line']}_\n")
-          PY
-
-      - name: Fail on a new path
-        run: |
-          python -c "
-          import json,sys
-          d=json.load(open('diff.json'))
-          sys.exit(1 if d['summary']['introducedCriticalPathCount'] else 0)"
+          git fetch --depth=1 origin "$GITHUB_BASE_REF"
+          git worktree add /tmp/base FETCH_HEAD
+          bastion diff /tmp/base . --fail-on-new-path --markdown >> "$GITHUB_STEP_SUMMARY"
 ```
 
 ### Code scanning (SARIF)
@@ -129,8 +95,8 @@ jobs:
         with: { python-version: "3.12" }
       - run: pip install bastion-k8s
 
+      # Run from the repository root, so locations match your files.
       - run: bastion scan ./manifests --format sarif --out ./out
-        continue-on-error: true      # upload the results even when the gate trips
 
       - uses: github/codeql-action/upload-sarif@v3
         with:
@@ -151,6 +117,38 @@ Bastion refuses to guess at unrendered templates, so render first.
           done
           bastion scan /tmp/rendered --format all --out ./report --fail-on P0
 ```
+
+---
+
+## Reviewing a chart or operator upgrade
+
+A minor version bump can quietly add a ClusterRole. Render both versions and ask
+what changed:
+
+```bash
+helm template app repo/chart --version 1.4.0 > old.yaml
+helm template app repo/chart --version 1.5.0 > new.yaml
+bastion diff old.yaml new.yaml --fail-on-new-path
+```
+
+Use the same values file for both. Add `--include-crds` if the chart ships
+custom resources you care about. With Kustomize, use `kustomize build`.
+
+## Auditing a running cluster
+
+Bastion never connects to one. Export what it needs and scan the file:
+
+```bash
+kubectl get clusterroles,clusterrolebindings,roles,rolebindings,serviceaccounts,\
+pods,deployments,statefulsets,daemonsets,jobs,cronjobs,services,ingresses,\
+networkpolicies,namespaces -A -o yaml > cluster.yaml
+bastion scan cluster.yaml
+bastion fix cluster.yaml
+```
+
+The export does not include Secrets and does not need to. Treat it, and the
+report, as sensitive. Add your Kyverno or Gatekeeper policy kinds to the list so
+Bastion can see what admission control already blocks.
 
 ---
 
@@ -233,10 +231,15 @@ Move to `P1` once the P0s are closed.
 
 **A legitimate operator keeps tripping it.** Check the false-positive note first
 (`bastion rules list`). If the grant really is required, the right fix is usually
-to narrow it — `resourceNames`, or a RoleBinding instead of a ClusterRoleBinding
-— rather than to suppress the finding. Bastion has no suppression file by
-design: a suppressed path is still a path, and the record of the decision belongs
-in your RBAC, where the next reviewer will see it.
+to narrow it: `resourceNames`, or a RoleBinding instead of a ClusterRoleBinding. If
+you cannot, record the decision in a [suppression](CONFIGURATION.md) with a reason
+and an expiry date.
+
+**An existing codebase with many findings.** Use the diff gate, or a
+[baseline](CONFIGURATION.md#baselines).
+
+**A typo in the path passes silently.** Add `--strict`. It exits `2` when nothing
+was found or a file did not parse.
 
 **A large monorepo is slow.** Scan the directory that changed:
 
@@ -261,9 +264,9 @@ bastion scan ./manifests --namespace team-a --namespace team-a-staging
 |---|---|
 | `0` | Clean, or below the gate threshold |
 | `1` | The gate tripped |
-| `2` | Usage error — a bad flag or a missing path |
+| `2` | Usage or configuration error, or input that `--strict` refuses |
 | `130` | Interrupted |
 
-A malformed manifest never fails a scan. It produces a warning plus a LOW
+Without `--strict`, a malformed manifest never fails a scan. It produces a warning plus a LOW
 finding (rule `L1`) and the scan continues, because a blind spot you are told
 about is better than a red build with no report.

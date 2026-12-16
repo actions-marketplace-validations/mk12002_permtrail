@@ -44,13 +44,13 @@ Reachability is easy; making it *sound* is not. Three things dominate:
    nothing — and where it cannot prove enforcement, it fires at MEDIUM confidence
    and states the assumption rather than guessing silently.
 3. **Determinism.** A tool that gates merges must produce byte-identical output;
-   the search sorts before every expansion.
+   every tie in the search is broken by an explicit key.
 
 ## Why it is measurable
 
 Because the output is a set of *paths*, not a count of lints, the tool can be
 evaluated against other tools on the same input: on nine real charts, kube-score
-and checkov produced zero escalation paths; Bastion produced 49, each an
+and checkov produced zero escalation paths; Bastion produced 72, each an
 identity → terminal chain with cited evidence. That comparison is reproducible
 (see [benchmarks](../benchmarks/index.md)) and is the seed of a shared benchmark
 for RBAC-escalation detection.

@@ -31,24 +31,39 @@ Three destinations are "critical," because reaching any of them is game over:
 
 A path is *critical* when it ends at one of these.
 
+Cloud identities are also terminals you can ask about (`--to cloud`), but do not
+count as critical, because Bastion cannot see what the identity may do.
+
+## Starting points
+
+Paths start at every subject in scope, and at every workload reachable from
+outside the cluster. The second group is what rule X1 reports.
+
 ## Deterministic, cycle-safe pathfinding
 
-The search is breadth-first over **simple** paths (no repeated node, so cycles
-terminate). Determinism is a hard requirement — unstable ordering makes CI diffs
-meaningless — so the frontier is **sorted before every expansion**, and identical
-input yields byte-identical path ordering.
+The search has two steps. A backward pass from each terminal labels every node
+with its exact distance to it. A forward best-first search then follows those
+labels over **simple** paths (no repeated node, so cycles terminate), so nodes
+that cannot reach the terminal are never visited.
 
-Three bounds keep it fast on real, large charts and prevent pathological blow-up:
+Determinism is a hard requirement, because unstable ordering makes CI diffs
+meaningless. Every tie is broken by an explicit key (total length, then
+confidence, then the edges' own order), and identical input yields byte-identical
+output.
+
+Three bounds keep it fast:
 
 - **`--max-depth`** (default 6) caps path length.
 - a **per-terminal alternates cap** limits how many distinct routes to the same
   terminal are reported.
-- a **global expansion budget** degrades to a *truncated-but-labelled* report
-  rather than hanging — the report says it was truncated, it never lies by
-  omission.
+- an **expansion budget** limits how hard the search works on alternates. It can
+  never cost you the shortest path, and the report says when it was reached.
 
-On the nine-chart calibration corpus the slowest scan (kyverno, ~88k lines of
-CRDs) finished in under six seconds, and nothing hit the budget.
+## Comparing two graphs
+
+`bastion diff` reports a path as new only if it could not be walked before. A
+report lists a few alternates per route, so closing one can bring another into
+view; the baseline's graph shows that it was there all along.
 
 ## Why in-house, on the standard library
 
@@ -56,5 +71,5 @@ The graph and search are built on the standard library — no external graph
 engine. This keeps the offline guarantee trivially true (nothing to phone home),
 keeps the dependency surface at one runtime package (`ruamel.yaml`, for line
 numbers), and keeps the traversal simple enough to prove deterministic. The graph
-is small — thousands of nodes, not millions — so a hand-written bounded BFS is
+is small — thousands of nodes, not millions — so a hand-written bounded search is
 both sufficient and auditable.

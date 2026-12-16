@@ -39,11 +39,11 @@ def main() -> None:
         print(f"\n=== {label}: routes to cluster secrets ===")
         found = paths_to_secrets(manifest)
         if not found:
-            print("  none — no identity in this manifest set reaches cluster secrets.")
+            print("  none - no identity in this manifest set reaches cluster secrets.")
             print("  (a clean result is evidence, not proof; see the Limitations doc)")
             continue
         for path in found:
-            hops = " → ".join(
+            hops = " -> ".join(
                 [path.source.name, *[e.target.name for e in path.edges]]
             )
             print(f"  {hops}   [{path.confidence.name}]")

@@ -1,0 +1,18 @@
+# Part of the Bastion escalation conformance suite. See README.md here.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: ci, namespace: app}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: under-test}
+rules:
+  - apiGroups: [""]
+    resources: ["groups"]
+    verbs: ["impersonate"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: under-test}
+subjects: [{kind: ServiceAccount, name: ci, namespace: app}]
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: under-test}

@@ -7,11 +7,11 @@ findings to it; they never re-parse and never reach outside it.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 
 from bastion.core.graph import PrivilegeGraph
 from bastion.core.models import Edge, Finding, NodeRef
+from bastion.parsers.exposure import Exposure
 from bastion.parsers.loader import LoadedDocument
 from bastion.parsers.network import (
     AdmissionEnforcement,
@@ -32,9 +32,10 @@ class AnalysisOptions:
     namespaces: tuple[str, ...] = ()
     max_depth: int = 6
     alternates: int = 2
-    #: Cap on derived edges from one grant. A ``create pods`` grant in a
-    #: namespace with 400 ServiceAccounts should not add 400 edges; the shortest
-    #: path is what matters and the finding records the full count.
+    #: Cap on edges from one grant to targets that lead nowhere. A ``create pods``
+    #: grant in a namespace with 400 powerless ServiceAccounts should not add 400
+    #: edges. Targets that can lead somewhere are never capped, so the limit
+    #: cannot hide a path; the finding records the full count.
     fan_out_cap: int = 25
 
     def in_scope(self, namespace: str | None) -> bool:
@@ -43,6 +44,14 @@ class AnalysisOptions:
         if namespace is None:
             return True  # cluster-scoped resources are always in scope
         return namespace in self.namespaces
+
+
+def _about_system_subject(finding: Finding) -> bool:
+    if finding.resource_kind not in ("ServiceAccount", "User", "Group"):
+        return False
+    return SubjectRef(
+        finding.resource_kind, finding.resource_name, finding.resource_namespace
+    ).is_system
 
 
 @dataclass
@@ -56,6 +65,7 @@ class AnalysisContext:
     coverage: NetworkCoverage
     admission: AdmissionEnforcement
     documents: list[LoadedDocument]
+    exposures: dict[str, Exposure] = field(default_factory=dict)
     options: AnalysisOptions = field(default_factory=AnalysisOptions)
     findings: list[Finding] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
@@ -64,6 +74,11 @@ class AnalysisContext:
     workloads_by_namespace: dict[str, list[WorkloadDef]] = field(default_factory=dict)
     workloads_by_sa: dict[str, list[WorkloadDef]] = field(default_factory=dict)
     sa_of_workload: dict[str, str] = field(default_factory=dict)
+    #: Node ids of workloads whose containers hold a usable API token.
+    token_bearing: set[str] = field(default_factory=set)
+    #: Node ids of ServiceAccounts worth becoming. Filled by delegation.prepare,
+    #: which knows which permissions produce an edge.
+    useful_accounts: set[str] = field(default_factory=set)
 
     def __post_init__(self) -> None:
         for workload in self.workloads:
@@ -71,6 +86,8 @@ class AnalysisContext:
             sa_node = workload.service_account_node()
             self.workloads_by_sa.setdefault(sa_node.id, []).append(workload)
             self.sa_of_workload[workload.to_node().id] = sa_node.id
+            if self.token_mounted(workload) or workload.mounts_projected_token():
+                self.token_bearing.add(workload.to_node().id)
         for bucket in self.workloads_by_namespace.values():
             bucket.sort(key=lambda w: (w.kind, w.name))
         for bucket in self.workloads_by_sa.values():
@@ -82,7 +99,45 @@ class AnalysisContext:
         return self.graph.add_edge(edge)
 
     def add_finding(self, finding: Finding) -> None:
+        """Record a finding, unless it is about an ignored system subject.
+
+        System subjects still take part in the graph - a path *through* a
+        kube-system controller is as real as any other - they are just not
+        reported on in their own right.
+        """
+        if not self.options.include_system and _about_system_subject(finding):
+            return
         self.findings.append(finding)
+
+    # -- tokens and targets ------------------------------------------------
+
+    def token_mounted(self, workload: WorkloadDef) -> bool:
+        """Does the ServiceAccount token reach this workload's containers?
+
+        The pod spec wins; the ServiceAccount's own setting is the fallback, and
+        Kubernetes' default is yes.
+        """
+        if workload.automount_token is not None:
+            return workload.automount_token
+        account = self.rbac.service_accounts.get(
+            (workload.namespace, workload.service_account_name)
+        )
+        return account is None or account.automount_token is not False
+
+    def leads_somewhere(self, target: NodeRef | WorkloadDef) -> bool:
+        """Can anything at all be reached from this target?
+
+        Used to decide which targets the fan-out cap may drop, so it must never
+        say no when the answer is yes.
+        """
+        if isinstance(target, NodeRef):
+            return target.id in self.useful_accounts
+        return bool(
+            target.service_account_node().id in self.useful_accounts
+            or target.reaches_node()
+            or target.secret_volumes()
+            or any(c.secret_refs for c in target.containers)
+        )
 
     def scoped_namespaces(self, grant: Grant) -> list[str]:
         """Namespaces a grant reaches, filtered by ``--namespace``."""
@@ -99,38 +154,18 @@ class AnalysisContext:
         return True
 
     def grant_in_scope(self, grant: Grant) -> bool:
-        if not self.subject_in_scope(grant.subject):
+        """In scope for the *graph*. System subjects are: see add_finding."""
+        subject = grant.subject
+        if subject.kind == "ServiceAccount" and not self.options.in_scope(subject.namespace):
             return False
         return grant.namespace is None or self.options.in_scope(grant.namespace)
 
-    def matching_grants(
-        self,
-        verbs: Iterable[str],
-        resources: Iterable[str],
-        api_groups: Iterable[str] = ("",),
-    ) -> list[Grant]:
-        """In-scope grants permitting any of the given (verb, resource, group)."""
-        return [
-            g
-            for g in self.rbac.matching_grants(
-                verbs, resources, api_groups, include_system=self.options.include_system
-            )
-            if self.grant_in_scope(g)
-        ]
-
     def service_accounts_in(self, namespace: str) -> list[NodeRef]:
-        accounts = self.rbac.service_accounts_in(namespace)
-        if not self.options.include_system:
-            accounts = [sa for sa in accounts if not sa.is_system]
-        return [sa.to_node() for sa in accounts]
+        """Every account a subject could become here, system ones included."""
+        return [sa.to_node() for sa in self.rbac.service_accounts_in(namespace)]
 
     def workloads_in(self, namespace: str) -> list[WorkloadDef]:
         return self.workloads_by_namespace.get(namespace, [])
-
-    def cap(self, items: Sequence[object]) -> tuple[Sequence[object], int]:
-        """Apply the fan-out cap, returning the kept slice and the total count."""
-        total = len(items)
-        return items[: self.options.fan_out_cap], total
 
     def source_subjects(self) -> list[NodeRef]:
         """Every subject worth starting a path search from."""

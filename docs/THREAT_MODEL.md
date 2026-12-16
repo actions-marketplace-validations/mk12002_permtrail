@@ -105,12 +105,25 @@ byte-identical, which is also tested.
 
 ---
 
+### 7. A pull request cannot silence its own findings
+
+Suppressions come from a file named with `--config` and are never discovered in the
+scanned tree. The GitHub Action reads that file from the base branch. Inputs to the
+Action reach its shell through environment variables and not by substitution into
+the script, so a branch name cannot become a command.
+
+Markdown output is posted as a comment by your bot, with names chosen by the author
+of the pull request. Links, images, HTML and `@mentions` in those names are made
+inert (`tests/test_plan_and_outputs.py`).
+
+---
+
 ## Residual risks, stated plainly
 
 | Risk | Assessment |
 |---|---|
-| **Denial of service via crafted input** | Every loop over untrusted input is bounded: a 20 MB per-file cap, a 100,000-file discovery cap, `--max-depth`, a per-terminal alternates cap, and a global graph-expansion budget that degrades to a truncated-but-labelled report. A YAML alias bomb ("billion laughs") is contained because the round-trip loader resolves aliases as shared references (verified bounded in `test_hardening.py`); a pathologically deep document is caught as a malformed file rather than crashing; a FIFO or device with a manifest suffix is skipped rather than blocking a read. Not eliminated: a sufficiently large *valid* input directory will be slow. Bastion is not intended to run on untrusted input as a network service. |
-| **A false negative read as assurance** | The most likely real harm. A clean scan means *no path was found in the manifests provided*. Mitigated by stating five assumptions in every report, in the CLI, in the HTML footer and in the README. Not eliminated: people skim. |
+| **Denial of service via crafted input** | Every loop over untrusted input is bounded: a 20 MB per-file cap, a 100,000-file discovery cap, `--max-depth`, a per-terminal alternates cap, and an expansion budget on alternate paths. A YAML alias bomb ("billion laughs") is contained because the round-trip loader resolves aliases as shared references (verified bounded in `test_hardening.py`); a pathologically deep document is caught as a malformed file rather than crashing; a FIFO or device with a manifest suffix is skipped rather than blocking a read. Not eliminated: a sufficiently large *valid* input directory will be slow. Bastion is not intended to run on untrusted input as a network service. |
+| **A false negative read as assurance** | The most likely real harm. A clean scan means *no path was found in the manifests provided*. Mitigated by stating its assumptions in every report, in the CLI, in the HTML footer and in the README. Not eliminated: people skim. |
 | **A false positive causing a real grant to be removed** | Every finding names the exact rule and binding, cites file and line, and carries a false-positive note. Confidence is lowered when a precondition is unproven. Still, someone may delete a grant a controller needs. |
 | **Dependency compromise** | One runtime dependency (`ruamel.yaml`). Small surface, but not zero. Pin it in any environment where that matters. |
 | **Report disclosure** | A Bastion report is a map of how to escalate in your cluster. It contains no credentials, but it is sensitive. Treat it as you would an internal pentest report; do not attach it to a public issue. |

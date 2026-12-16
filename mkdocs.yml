@@ -63,6 +63,7 @@ nav:
   - OWASP K8s Top Ten: OWASP_KUBERNETES_MAPPING.md
   - Vision & non-goals: VISION.md
   - Prior art: PRIOR_ART.md
+  - Configuration: CONFIGURATION.md
   - CI recipes: CI_RECIPES.md
   - Research notes: research-notes/rbac-as-a-graph.md
   - Roadmap: ROADMAP.md

@@ -10,29 +10,59 @@ branding:
 
 inputs:
   path:
-    description: "Manifest directory to analyze (the candidate / PR state)."
+    description: "Manifest directory to analyse, relative to the repository root."
     required: false
     default: "."
-  base:
+  base-ref:
     description: >-
-      Baseline to diff against. If set, Bastion runs `diff <base> <path>` and
-      fails only on NEWLY introduced paths/findings. If empty, it runs a full
-      `scan <path>` and fails on the `fail-on` threshold.
+      Branch to compare against, usually `github.base_ref`. The Action checks it
+      out itself and fails only on paths this change introduces. Leave empty to
+      scan `path` on its own.
+    required: false
+    default: ""
+  base:
+    description: "A baseline directory you checked out yourself. Alternative to base-ref."
     required: false
     default: ""
   fail-on:
-    description: "Full-scan gate: fail if any finding is at or above this priority (P0..P3)."
+    description: "Scan gate: fail if any finding is at or above this priority (P0..P3)."
     required: false
     default: "P0"
   fail-on-new-path:
-    description: "Diff gate: fail if the change introduces any new path to a critical terminal."
+    description: "Diff gate: fail if the change introduces any new path to a critical target."
     required: false
     default: "true"
+  config:
+    description: >-
+      Suppressions and custom rules, relative to the repository root. With
+      base-ref it is read from the base branch, so a pull request cannot silence
+      the finding it introduces.
+    required: false
+    default: ""
+  sarif:
+    description: >-
+      Upload findings to GitHub code scanning. Needs `security-events: write`.
+    required: false
+    default: "false"
+  comment:
+    description: >-
+      Post the result as one pull-request comment, updated on each push. Needs
+      `pull-requests: write` and github-token.
+    required: false
+    default: "false"
+  github-token:
+    description: "Token used for `comment`."
+    required: false
+    default: ${{ github.token }}
   version:
-    description: "Version of bastion-k8s to install from PyPI (e.g. 0.1.0). Empty = latest."
+    description: >-
+      Install this bastion-k8s version from PyPI. Empty installs the code of the
+      Action itself, at the ref you pinned.
     required: false
     default: ""
 
+# Inputs reach the shell through `env`, never through ${{ }} inside `run`: an
+# expression is pasted into the script before the shell sees it.
 runs:
   using: "composite"
   steps:
@@ -43,22 +73,109 @@ runs:
 
     - name: Install Bastion
       shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
       run: |
-        if [ -n "${{ inputs.version }}" ]; then
-          pip install "bastion-k8s==${{ inputs.version }}"
+        python -m venv "$RUNNER_TEMP/bastion-venv"
+        bin="$RUNNER_TEMP/bastion-venv/bin"
+        [ -d "$bin" ] || bin="$RUNNER_TEMP/bastion-venv/Scripts"
+        if [ -n "$VERSION" ]; then
+          "$bin/python" -m pip install --quiet "bastion-k8s==$VERSION"
         else
-          pip install bastion-k8s
+          "$bin/python" -m pip install --quiet "$GITHUB_ACTION_PATH"
         fi
+        echo "BASTION=$bin/bastion" >> "$GITHUB_ENV"
+
+    - name: Check out the base branch
+      if: inputs.base-ref != ''
+      shell: bash
+      env:
+        BASE_REF: ${{ inputs.base-ref }}
+        TARGET: ${{ inputs.path }}
+      run: |
+        git fetch --no-tags --depth=1 origin "refs/heads/$BASE_REF"
+        git worktree add --detach "$RUNNER_TEMP/bastion-base" FETCH_HEAD
+        # A directory this change adds does not exist on the base branch.
+        mkdir -p "$RUNNER_TEMP/bastion-base/$TARGET"
 
     - name: Run the gate
+      id: gate
       shell: bash
+      env:
+        TARGET: ${{ inputs.path }}
+        BASE: ${{ inputs.base }}
+        BASE_REF: ${{ inputs.base-ref }}
+        CONFIG: ${{ inputs.config }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        FAIL_ON_NEW_PATH: ${{ inputs.fail-on-new-path }}
+        SARIF: ${{ inputs.sarif }}
       run: |
-        if [ -n "${{ inputs.base }}" ]; then
-          args=(diff "${{ inputs.base }}" "${{ inputs.path }}")
-          [ "${{ inputs.fail-on-new-path }}" = "true" ] && args+=(--fail-on-new-path)
-          echo "bastion ${args[*]}"
-          bastion "${args[@]}"
-        else
-          echo "bastion scan ${{ inputs.path }} --fail-on ${{ inputs.fail-on }}"
-          bastion scan "${{ inputs.path }}" --format sarif --out ./bastion-report --fail-on "${{ inputs.fail-on }}"
+        out="$RUNNER_TEMP/bastion-out"
+        mkdir -p "$out"
+        if [ -n "$BASE_REF" ]; then
+          BASE="$RUNNER_TEMP/bastion-base/$TARGET"
+          [ -z "$CONFIG" ] || CONFIG="$RUNNER_TEMP/bastion-base/$CONFIG"
         fi
+        config=()
+        if [ -n "$CONFIG" ]; then
+          if [ -f "$CONFIG" ]; then
+            config=(--config "$CONFIG")
+          elif [ -n "$BASE_REF" ]; then
+            echo "::warning::The Bastion config is not on $BASE_REF yet, so it is not applied."
+          else
+            echo "::error::Bastion config not found: $CONFIG"; exit 2
+          fi
+        fi
+
+        if [ "$SARIF" = "true" ]; then
+          "$BASTION" scan "$TARGET" "${config[@]}" --format sarif --out "$out" --quiet --fix-plan 0
+        fi
+
+        code=0
+        if [ -n "$BASE" ]; then
+          gate=()
+          [ "$FAIL_ON_NEW_PATH" != "true" ] || gate=(--fail-on-new-path)
+          "$BASTION" diff "$BASE" "$TARGET" "${config[@]}" "${gate[@]}" --markdown \
+            > "$out/summary.md" || code=$?
+        else
+          "$BASTION" scan "$TARGET" "${config[@]}" --fail-on "$FAIL_ON" --format markdown --stdout \
+            > "$out/summary.md" || code=$?
+        fi
+        cat "$out/summary.md" >> "$GITHUB_STEP_SUMMARY"
+        echo "code=$code" >> "$GITHUB_OUTPUT"
+
+    - name: Upload to code scanning
+      if: inputs.sarif == 'true'
+      uses: github/codeql-action/upload-sarif@ea9e4e37992a54ee68a9622e985e60c8e8f12d9f # v3.27.9
+      with:
+        sarif_file: ${{ runner.temp }}/bastion-out/bastion-report.sarif.json
+        category: bastion
+
+    - name: Comment on the pull request
+      if: inputs.comment == 'true' && github.event.pull_request.number
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        PR: ${{ github.event.pull_request.number }}
+        REPO: ${{ github.repository }}
+      run: |
+        # A pull request from a fork gets a read-only token. The gate still holds
+        # and the result is in the job summary, so this is not worth a red build.
+        body="$RUNNER_TEMP/bastion-out/summary.md"
+        marker="<!-- bastion -->"
+        printf '\n%s\n' "$marker" >> "$body"
+        id="$(gh api --paginate "repos/$REPO/issues/$PR/comments" \
+          --jq ".[] | select(.body | contains(\"$marker\")) | .id" | head -n 1)" || id=""
+        if [ -n "$id" ]; then
+          gh api --method PATCH "repos/$REPO/issues/comments/$id" -F "body=@$body" > /dev/null \
+            || echo "::warning::Could not update the Bastion comment."
+        else
+          gh pr comment "$PR" --repo "$REPO" --body-file "$body" \
+            || echo "::warning::Could not comment on the pull request."
+        fi
+
+    - name: Gate result
+      shell: bash
+      env:
+        CODE: ${{ steps.gate.outputs.code }}
+      run: exit "$CODE"

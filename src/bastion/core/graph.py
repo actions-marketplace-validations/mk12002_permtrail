@@ -10,17 +10,18 @@ traversal are implemented **in-house on the standard library**. Two reasons.
    composite key **before every expansion**, so path output is byte-stable and
    CI diffs mean something.
 
-Path finding is breadth-first over *simple* paths (a node never repeats within
-one path), which makes cycles harmless without a separate cycle detector, and
-returns results shortest-first. Expansion is bounded three ways - ``max_depth``,
-``max_paths_per_terminal`` and a global expansion budget - so a pathological
-manifest set degrades into a truncated-but-honest report rather than a hang.
+Path finding is best-first over *simple* paths (a node never repeats within one
+path), which makes cycles harmless without a separate cycle detector, and returns
+results shortest-first. It is guided by the exact distance from every node to the
+terminal, so the shortest path is always found; ``max_depth``, the number of
+alternates and an expansion budget bound only how many *further* routes are listed.
 """
 
 from __future__ import annotations
 
+import heapq
 from collections import deque
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Sequence
 
 from bastion.core.models import Edge, NodeRef, NodeType, Path
 
@@ -30,8 +31,8 @@ DEFAULT_MAX_DEPTH = 6
 #: Shortest path per (source, terminal) plus this many alternates.
 DEFAULT_ALTERNATES = 2
 
-#: Global ceiling on path expansions per source. Prevents combinatorial blowup
-#: on very large manifest sets; when hit, the search reports truncation.
+#: Ceiling on expansions while looking for *alternates* to one terminal. The
+#: shortest path is never subject to it; when hit, the search reports truncation.
 DEFAULT_EXPANSION_BUDGET = 50_000
 
 TerminalPredicate = Callable[[NodeRef], bool]
@@ -45,13 +46,19 @@ class PrivilegeGraph:
         self._out: dict[str, dict[str, Edge]] = {}
         self._in: dict[str, dict[str, Edge]] = {}
         self._sorted_out_cache: dict[str, tuple[Edge, ...]] = {}
+        #: (terminal, terminal set) -> node id -> hops to it. Cleared on insert.
+        self._distance_cache: dict[tuple[str, frozenset[str]], dict[str, int]] = {}
+        self._terminal_cache: dict[TerminalPredicate, tuple[NodeRef, ...]] = {}
         self.truncated = False
 
     # -- construction ------------------------------------------------------
 
     def add_node(self, node: NodeRef) -> NodeRef:
         """Insert a node (idempotent) and return it."""
-        self._nodes.setdefault(node.id, node)
+        if node.id in self._nodes:
+            return node
+        self._nodes[node.id] = node
+        self._terminal_cache.clear()
         self._out.setdefault(node.id, {})
         self._in.setdefault(node.id, {})
         return node
@@ -59,17 +66,20 @@ class PrivilegeGraph:
     def add_edge(self, edge: Edge) -> bool:
         """Insert an edge, de-duplicating on :attr:`Edge.key`.
 
-        Returns True if the edge was new. Duplicate keys keep the *first*
-        insertion, so repeated derivation is stable rather than order-dependent.
+        Returns True if the edge was stored. Duplicate keys keep the most certain
+        edge, and the *first* of equally certain ones, so repeated derivation is
+        stable: two grants of the same power are one edge, at its best evidence.
         """
         self.add_node(edge.source)
         self.add_node(edge.target)
         bucket = self._out[edge.source.id]
-        if edge.key in bucket:
+        existing = bucket.get(edge.key)
+        if existing is not None and existing.confidence.rank <= edge.confidence.rank:
             return False
         bucket[edge.key] = edge
         self._in[edge.target.id][edge.key] = edge
         self._sorted_out_cache.pop(edge.source.id, None)
+        self._distance_cache.clear()
         return True
 
     # -- inspection --------------------------------------------------------
@@ -93,15 +103,6 @@ class PrivilegeGraph:
             key=lambda e: (e.source.sort_key, e.sort_key),
         )
 
-    def has_node(self, node: NodeRef) -> bool:
-        return node.id in self._nodes
-
-    def get_node(self, node_id: str) -> NodeRef | None:
-        return self._nodes.get(node_id)
-
-    def nodes_of_type(self, node_type: NodeType) -> list[NodeRef]:
-        return [n for n in self.nodes() if n.node_type is node_type]
-
     def outgoing(self, node: NodeRef | str, traversable_only: bool = False) -> tuple[Edge, ...]:
         """Outgoing edges, **sorted before expansion**. This is the determinism
         guarantee: traversal never sees insertion order."""
@@ -115,11 +116,6 @@ class PrivilegeGraph:
             return tuple(e for e in cached if e.traversable)
         return cached
 
-    def incoming(self, node: NodeRef | str) -> tuple[Edge, ...]:
-        node_id = node if isinstance(node, str) else node.id
-        bucket = self._in.get(node_id, {})
-        return tuple(sorted(bucket.values(), key=lambda e: (e.source.sort_key, e.sort_key)))
-
     # -- path finding ------------------------------------------------------
 
     def find_paths(
@@ -132,45 +128,109 @@ class PrivilegeGraph:
     ) -> list[Path]:
         """Shortest path per reachable terminal, plus up to ``alternates`` more.
 
-        Breadth-first over simple paths, so results arrive shortest-first and a
-        cyclic binding graph terminates by construction. Never enumerates every
-        path - that is combinatorial noise, not signal.
+        A reverse breadth-first pass from each terminal first labels every node
+        with its exact distance to it. The forward search then expands only
+        prefixes that can still finish within ``max_depth``, cheapest first, so
+        the shortest path is found without wandering and the budget can only
+        ever cost an *alternate*, never the answer.
         """
         if max_depth <= 0 or source.id not in self._nodes:
             return []
-
-        per_terminal_cap = 1 + max(0, alternates)
-        found: dict[str, list[Path]] = {}
-        expansions = 0
-
-        # Queue entries: (current node, edges so far, set of node ids on the path)
-        queue: deque[tuple[NodeRef, tuple[Edge, ...], frozenset[str]]] = deque()
-        queue.append((source, (), frozenset({source.id})))
-
-        while queue:
-            node, walked, seen = queue.popleft()
-            if len(walked) >= max_depth:
+        terminals = self._terminals(is_terminal)
+        paths: list[Path] = []
+        for terminal in terminals:
+            if terminal.id == source.id:
                 continue
-            for edge in self.outgoing(node, traversable_only=True):
-                target = edge.target
-                if target.id in seen:
-                    # Simple-path constraint: this is the cycle guard.
+            distance = self._distances_to(terminal, terminals)
+            paths.extend(
+                self._paths_to_one(
+                    source, terminal, distance, max_depth, 1 + max(0, alternates), expansion_budget
+                )
+            )
+        paths.sort(key=lambda p: p.sort_key)
+        return paths
+
+    def _terminals(self, is_terminal: TerminalPredicate) -> tuple[NodeRef, ...]:
+        cached = self._terminal_cache.get(is_terminal)
+        if cached is None:
+            cached = tuple(n for n in self.nodes() if is_terminal(n))
+            self._terminal_cache[is_terminal] = cached
+        return cached
+
+    def _distances_to(self, terminal: NodeRef, terminals: tuple[NodeRef, ...]) -> dict[str, int]:
+        """Hops from every node to ``terminal``, never passing through another
+        terminal: a chain ends at the first one it reaches."""
+        key = (terminal.id, frozenset(t.id for t in terminals))
+        cached = self._distance_cache.get(key)
+        if cached is not None:
+            return cached
+        blocked = key[1] - {terminal.id}
+        distance = {terminal.id: 0}
+        queue: deque[str] = deque([terminal.id])
+        while queue:
+            node_id = queue.popleft()
+            for edge in self._in.get(node_id, {}).values():
+                previous = edge.source.id
+                if not edge.traversable or previous in distance or previous in blocked:
+                    continue
+                distance[previous] = distance[node_id] + 1
+                queue.append(previous)
+        self._distance_cache[key] = distance
+        return distance
+
+    def _paths_to_one(
+        self,
+        source: NodeRef,
+        terminal: NodeRef,
+        distance: dict[str, int],
+        max_depth: int,
+        wanted: int,
+        expansion_budget: int,
+    ) -> list[Path]:
+        if distance.get(source.id, max_depth + 1) > max_depth:
+            return []
+        found: list[Path] = []
+        # Ordered by (length of the best completion, weakest confidence so far,
+        # edge ranks). So among equally short chains the most certain is found
+        # first, and remaining ties fall to the sorted edge order, which is
+        # identical on every run.
+        heap: list[tuple[int, int, tuple[int, ...], str, tuple[Edge, ...]]] = [
+            (distance[source.id], 0, (), source.id, ())
+        ]
+        # Only the best ``wanted`` prefixes ending at a node can matter, which is
+        # what keeps a densely connected graph polynomial.
+        visits: dict[str, int] = {}
+        expansions = 0
+        while heap and len(found) < wanted:
+            _, weakest, ranks, node_id, walked = heapq.heappop(heap)
+            if node_id == terminal.id:
+                found.append(Path(walked))
+                continue
+            visits[node_id] = visits.get(node_id, 0) + 1
+            if visits[node_id] > wanted:
+                continue
+            visited = {source.id, *(e.target.id for e in walked)}
+            depth = len(walked) + 1
+            for rank, edge in enumerate(self.outgoing(node_id, traversable_only=True)):
+                target_id = edge.target.id
+                remaining = distance.get(target_id)
+                if remaining is None or depth + remaining > max_depth or target_id in visited:
                     continue
                 expansions += 1
-                if expansions > expansion_budget:
+                if expansions > expansion_budget and found:
                     self.truncated = True
-                    return _finalise(found)
-                extended = walked + (edge,)
-                if is_terminal(target):
-                    bucket = found.setdefault(target.id, [])
-                    if len(bucket) < per_terminal_cap:
-                        bucket.append(Path(extended))
-                    # A terminal ends the chain; nothing past cluster-admin is
-                    # a more interesting finding.
-                    continue
-                queue.append((target, extended, seen | {target.id}))
-
-        return _finalise(found)
+                    return found
+                heapq.heappush(
+                    heap,
+                    (
+                        depth + remaining,
+                        max(weakest, edge.confidence.rank),
+                        (*ranks, rank),
+                        target_id,
+                        (*walked, edge),
+                    ),
+                )
+        return found
 
     def paths_to_terminals(
         self,
@@ -195,37 +255,12 @@ class PrivilegeGraph:
         results.sort(key=lambda p: p.sort_key)
         return results
 
-    def reachable_from(
-        self, source: NodeRef, max_depth: int = DEFAULT_MAX_DEPTH
-    ) -> set[str]:
-        """Node ids reachable from ``source`` within ``max_depth`` hops."""
-        seen: set[str] = set()
-        queue: deque[tuple[str, int]] = deque([(source.id, 0)])
-        visited_depth: dict[str, int] = {source.id: 0}
-        while queue:
-            node_id, depth = queue.popleft()
-            if depth >= max_depth:
-                continue
-            for edge in self.outgoing(node_id, traversable_only=True):
-                tid = edge.target.id
-                seen.add(tid)
-                if visited_depth.get(tid, 1 << 30) > depth + 1:
-                    visited_depth[tid] = depth + 1
-                    queue.append((tid, depth + 1))
-        return seen
-
-    def __iter__(self) -> Iterator[NodeRef]:  # pragma: no cover - convenience
-        return iter(self.nodes())
-
-
-def _finalise(found: dict[str, list[Path]]) -> list[Path]:
-    """Flatten the per-terminal buckets into one deterministically ordered list."""
-    paths: list[Path] = []
-    for terminal_id in sorted(found):
-        paths.extend(found[terminal_id])
-    paths.sort(key=lambda p: p.sort_key)
-    return paths
-
+    def sources_reaching(
+        self, target: NodeRef, max_depth: int = DEFAULT_MAX_DEPTH
+    ) -> dict[str, int]:
+        """Node id -> hops, for every node that can reach ``target``."""
+        distance = self._distances_to(target, ())
+        return {node_id: hops for node_id, hops in distance.items() if 0 < hops <= max_depth}
 
 # --------------------------------------------------------------------------
 # Terminal predicates
@@ -255,6 +290,11 @@ def is_any_secret_terminal(node: NodeRef) -> bool:
     return node.node_type is NodeType.SECRET
 
 
+def is_cloud_identity(node: NodeRef) -> bool:
+    """A cloud IAM role or service account a Kubernetes ServiceAccount maps to."""
+    return node.node_type is NodeType.CLOUD_IDENTITY
+
+
 def terminal_predicate_for(selector: str) -> TerminalPredicate:
     """Map a ``--to`` CLI selector onto a predicate."""
     selector = selector.strip().lower()
@@ -264,12 +304,31 @@ def terminal_predicate_for(selector: str) -> TerminalPredicate:
         return lambda n: n.node_type is NodeType.NODE
     if selector in ("secret", "secrets"):
         return is_any_secret_terminal
+    if selector in ("cloud", "cloud-identity"):
+        return is_cloud_identity
     if selector in ("any", "all"):
-        return lambda n: is_critical_terminal(n) or is_any_secret_terminal(n)
+        return lambda n: (
+            is_critical_terminal(n) or is_any_secret_terminal(n) or is_cloud_identity(n)
+        )
     raise ValueError(
         f"unknown terminal selector {selector!r}; expected one of: "
-        "cluster-admin, node, secrets, any"
+        "cluster-admin, node, secrets, cloud, any"
     )
+
+
+def admin_equivalent_subjects(graph: PrivilegeGraph) -> set[str]:
+    """Node ids of subjects that already hold cluster-admin.
+
+    Identified by the edge rule H2 emits when a subject is bound to a role
+    granting every verb on every resource. Such a subject cannot escalate,
+    because there is nowhere above it - and the risk model demotes escalation
+    findings on it so they stop burying the binding that granted it.
+    """
+    return {
+        edge.source.id
+        for edge in graph.edges()
+        if edge.rule_id == "H2" and edge.target.node_type is NodeType.CLUSTER_ADMIN
+    }
 
 
 def describe_terminals(paths: Sequence[Path]) -> dict[str, int]:

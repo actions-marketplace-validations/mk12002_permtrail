@@ -24,7 +24,7 @@ that examines one Role at a time can never see it.
 ## Install
 
 ```bash
-pip install bastion-k8s
+pip install bastion-k8s      # once released; until then, install from source
 ```
 
 Requires Python 3.11+. One runtime dependency: `ruamel.yaml`, for line numbers.
@@ -41,6 +41,9 @@ bastion paths ./manifests --from ci-runner --to cluster-admin
 # Gate a merge
 bastion scan ./manifests --format sarif --fail-on P0
 
+# Which binding should I fix first?
+bastion fix ./manifests
+
 # Does this pull request create a NEW route to cluster-admin?
 bastion diff ./base-branch ./pull-request --fail-on-new-path
 ```
@@ -55,8 +58,9 @@ helm template ./chart > /tmp/rendered.yaml && bastion scan /tmp/rendered.yaml
 ## Where to next
 
 - **[Vision & non-goals](VISION.md)** — what Bastion is, and explicitly what it is not.
-- **[Prior art](PRIOR_ART.md)** — an honest comparison with KubeHound, rbac-police, and the linters.
+- **[Prior art](PRIOR_ART.md)** — an honest comparison with kubesplaining, KubeHound, and the linters.
 - **[Threat model](THREAT_MODEL.md)** — Bastion's own security, and how each guarantee is enforced.
+- **[Configuration](CONFIGURATION.md)** — suppressions, your own rules, and baselines.
 - **[CI recipes](CI_RECIPES.md)** — gate recipes for GitHub, GitLab, Jenkins, and pre-commit.
 - **[Calibration](CALIBRATION.md)** — results against nine real public Helm charts.
 - **[Comparison](COMPARISON.md)** — the measured head-to-head vs kube-score and checkov.
@@ -74,8 +78,8 @@ Everything else — the evidence, the paper, the write-ups — hangs off it.
 flowchart TD
     T["Bastion<br/>CLI · Python API · SARIF"] --> R["GitHub repository<br/>the source of truth"]
     R --> D["Docs site<br/>architecture · threat model · OWASP"]
-    R --> B["Benchmarks<br/>9-chart calibration · head-to-head"]
-    R --> Q["Tests<br/>595 passing · property-based"]
+    R --> B["Benchmarks<br/>conformance · 9-chart calibration · head-to-head"]
+    R --> Q["Tests<br/>conformance suite · property-based"]
     R --> REL["Releases"]
     REL --> PY["PyPI<br/>bastion-k8s"]
     REL --> Z["Zenodo<br/>DOI per release"]

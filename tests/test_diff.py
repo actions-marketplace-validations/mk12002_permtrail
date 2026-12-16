@@ -209,7 +209,7 @@ def test_cli_diff_gate_on_new_finding_priority():
         "diff", arg("diff/before"), arg("diff/after"), "--json", "--fail-on-new", "P0"
     )
     assert code == EXIT_GATE
-    assert "new finding(s) at or above P0" in err
+    assert "new or worsened finding(s) at or above P0" in err
 
 
 def test_cli_diff_missing_path_is_a_usage_error():

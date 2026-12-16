@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import enum
 from dataclasses import dataclass, field
+from functools import cached_property
 from typing import Any
 
 # --------------------------------------------------------------------------
@@ -30,6 +31,7 @@ class NodeType(enum.StrEnum):
     SECRET = "Secret"
     NODE = "Node"
     CLUSTER_ADMIN = "ClusterAdmin"
+    CLOUD_IDENTITY = "CloudIdentity"
 
 
 
@@ -54,6 +56,10 @@ class EdgeType(enum.StrEnum):
     CAN_BIND = "CAN_BIND"
     CAN_ESCALATE = "CAN_ESCALATE"
     REACHES_NODE = "REACHES_NODE"
+    #: Membership of a group the API server assigns implicitly.
+    MEMBER_OF = "MEMBER_OF"
+    #: Cloud workload identity: the ServiceAccount maps to a cloud IAM identity.
+    ASSUMES_CLOUD_IDENTITY = "ASSUMES_CLOUD_IDENTITY"
 
 
 
@@ -70,6 +76,8 @@ TRAVERSABLE_EDGE_TYPES: frozenset[EdgeType] = frozenset(
         EdgeType.CAN_BIND,
         EdgeType.CAN_ESCALATE,
         EdgeType.REACHES_NODE,
+        EdgeType.MEMBER_OF,
+        EdgeType.ASSUMES_CLOUD_IDENTITY,
     }
 )
 
@@ -163,7 +171,7 @@ class NodeRef:
     namespace: str | None = None
     subkind: str | None = None
 
-    @property
+    @cached_property
     def id(self) -> str:
         """Stable, human-readable identifier. Used as the graph key."""
         ns = self.namespace if self.namespace is not None else CLUSTER_SCOPE
@@ -183,6 +191,8 @@ class NodeRef:
         """Short label for reports and diagrams."""
         if self.node_type is NodeType.CLUSTER_ADMIN:
             return "cluster-admin"
+        if self.node_type is NodeType.CLOUD_IDENTITY:
+            return f"{self.subkind} {self.name}"
         if self.node_type is NodeType.NODE:
             return f"node:{self.name}" if self.name != "*" else "cluster nodes"
         if self.node_type is NodeType.SECRET:
@@ -227,16 +237,16 @@ class NodeRef:
         return NodeRef(NodeType.WORKLOAD, name, namespace, kind)
 
     @staticmethod
-    def namespace_node(name: str) -> NodeRef:
-        return NodeRef(NodeType.NAMESPACE, name, None, "Namespace")
-
-    @staticmethod
     def secret(name: str, namespace: str | None) -> NodeRef:
         return NodeRef(NodeType.SECRET, name, namespace, "Secret")
 
     @staticmethod
     def node_host(name: str = "*") -> NodeRef:
         return NodeRef(NodeType.NODE, name, None, "Node")
+
+    @staticmethod
+    def cloud_identity(provider: str, name: str) -> NodeRef:
+        return NodeRef(NodeType.CLOUD_IDENTITY, name, None, provider)
 
     @staticmethod
     def cluster_admin() -> NodeRef:
@@ -437,6 +447,9 @@ class Finding:
     path_context: PathContext = field(default_factory=PathContext)
     #: Free-form, already-redacted detail shown in reports.
     details: tuple[str, ...] = ()
+    #: Overrides the rule's base priority, for custom rules and for the cases
+    #: where one rule covers grants of very different reach.
+    base_priority: Priority | None = None
 
     @property
     def id(self) -> str:
@@ -452,7 +465,10 @@ class Finding:
         would be useless in a pull request.
         """
         ns = self.resource_namespace or CLUSTER_SCOPE
-        return f"{self.rule_id}:{self.resource_kind}/{ns}/{self.resource_name}"
+        # A grant widened from one namespace to the whole cluster is a change
+        # worth reporting, even though the rule and the subject are the same.
+        scope = "@cluster" if self.cluster_scoped else ""
+        return f"{self.rule_id}:{self.resource_kind}/{ns}/{self.resource_name}{scope}"
 
     @property
     def sort_key(self) -> tuple[Any, ...]:
@@ -471,6 +487,7 @@ class Finding:
     def to_dict(self) -> dict[str, Any]:
         return {
             "id": self.id,
+            "fingerprint": self.fingerprint,
             "ruleId": self.rule_id,
             "title": self.title,
             "description": self.description,
@@ -487,6 +504,46 @@ class Finding:
             "remediation": self.remediation,
             "details": list(self.details),
             "graph": self.path_context.to_dict(),
+        }
+
+
+@dataclass(frozen=True)
+class SuppressedFinding:
+    """A finding someone accepted in writing. Reported, never counted by a gate."""
+
+    finding: Finding
+    reason: str
+    expires: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "finding": self.finding.to_dict(),
+            "reason": self.reason,
+            "expires": self.expires,
+        }
+
+
+@dataclass(frozen=True)
+class FixStep:
+    """One binding to remove or narrow, and what that was measured to achieve."""
+
+    binding: str
+    evidence: Evidence
+    role: str
+    subjects: tuple[str, ...]
+    routes_closed: int
+    routes_remaining: int
+    score_after: int
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "binding": self.binding,
+            "evidence": self.evidence.to_dict(),
+            "role": self.role,
+            "subjects": list(self.subjects),
+            "routesClosed": self.routes_closed,
+            "routesRemaining": self.routes_remaining,
+            "postureScoreAfter": self.score_after,
         }
 
 
@@ -524,8 +581,10 @@ ASSUMPTIONS: tuple[str, ...] = (
     "Admission enforcement (PodSecurity, Kyverno, Gatekeeper) is assumed absent "
     "unless a policy resource is present in the input. Rule E2's confidence "
     "reflects this assumption.",
-    "Aggregated ClusterRoles are resolved only from ClusterRoles present in the "
-    "provided manifests.",
+    "ClusterRoles Kubernetes ships (cluster-admin, admin, edit, view and the system: "
+    "roles) are resolved from their upstream definitions unless the manifests declare "
+    "their own. Aggregated ClusterRoles are resolved from those plus the provided "
+    "manifests; a ClusterRole that exists only in the cluster is not seen.",
     "Paths describe permission-derived possibility, not observed activity. "
     "Bastion reports the path; it never walks it.",
     "A clean scan is evidence, not proof.",
@@ -547,6 +606,14 @@ class Report:
     warnings: list[str] = field(default_factory=list)
     assumptions: tuple[str, ...] = ASSUMPTIONS
     max_depth: int = 6
+    #: Where the scanned tree sits relative to the working directory. Evidence is
+    #: relative to the scan target; SARIF viewers need it relative to the repo.
+    source_prefix: str = ""
+    suppressed: list[SuppressedFinding] = field(default_factory=list)
+    #: The fewest bindings found to close the most routes. Empty when not asked for.
+    fix_plan: list[FixStep] = field(default_factory=list)
+    #: Rule specs from user configuration, so emitters can describe them.
+    custom_rules: tuple[Any, ...] = ()
 
     def sort(self) -> None:
         """Impose the canonical ordering. Called before every emit."""

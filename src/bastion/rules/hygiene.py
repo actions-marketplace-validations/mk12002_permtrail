@@ -8,7 +8,7 @@ escalation required, and both are P0 by definition in the risk truth table.
 
 from __future__ import annotations
 
-from bastion.core.models import Confidence, Evidence, NodeRef, Severity
+from bastion.core.models import Confidence, Evidence, NodeRef, Priority, Severity
 from bastion.parsers.rbac import (
     ANONYMOUS_SUBJECTS,
     DISCOVERY_ROLES,
@@ -41,7 +41,9 @@ def h1_wildcards(ctx: AnalysisContext) -> None:
                     resource_name=role.name,
                     resource_namespace=role.namespace,
                     evidence=Evidence(
-                        role.evidence.file, rule.line, role.evidence.resource_ref
+                        rule.file or role.evidence.file,
+                        rule.line,
+                        role.evidence.resource_ref,
                     ),
                     severity=Severity.CRITICAL if both and role.is_cluster_role else Severity.HIGH,
                     description=(
@@ -67,7 +69,18 @@ def h2_cluster_admin_bindings(ctx: AnalysisContext) -> None:
         for subject in binding.subjects:
             if not ctx.subject_in_scope(subject):
                 continue
-            scope = "cluster-wide" if binding.is_cluster_binding else f"in namespace {binding.namespace}"
+            if binding.is_cluster_binding:
+                scope = "cluster-wide"
+                consequence = (
+                    "The subject already holds full administrative rights; there is nothing "
+                    "left to escalate to."
+                )
+            else:
+                scope = f"in namespace {binding.namespace}"
+                consequence = (
+                    f"The binding confines it to {binding.namespace}, where the subject can do "
+                    "anything: run any pod, read any Secret and become any ServiceAccount."
+                )
             ctx.add_finding(
                 spec.finding(
                     resource_kind=binding.kind,
@@ -77,11 +90,12 @@ def h2_cluster_admin_bindings(ctx: AnalysisContext) -> None:
                     description=(
                         f"{binding.kind} {binding.name} grants {role.kind} {role.name} - which "
                         f"permits every verb on every resource - to {subject.label()} {scope}. "
-                        "The subject already holds full administrative rights; there is nothing "
-                        "left to escalate to."
+                        f"{consequence}"
                     ),
+                    severity=Severity.CRITICAL if binding.is_cluster_binding else Severity.HIGH,
                     node=subject.to_node(),
                     cluster_scoped=binding.is_cluster_binding,
+                    base_priority=None if binding.is_cluster_binding else Priority.P1,
                     details=(
                         f"Subject: {subject.label()}",
                         f"Role: {role.kind} {role.name}",
@@ -151,7 +165,7 @@ def h4_dangling_bindings(ctx: AnalysisContext) -> None:
 
     # Subjects that no ServiceAccount manifest declares are a softer signal:
     # they may simply live outside the scan path.
-    declared = set(ctx.rbac.service_accounts)
+    declared = {k for k, sa in ctx.rbac.service_accounts.items() if not sa.undeclared}
     reported: set[tuple[str, str, str]] = set()
     for binding in sorted(
         ctx.rbac.bindings, key=lambda b: (b.evidence.file, b.evidence.line, b.name)

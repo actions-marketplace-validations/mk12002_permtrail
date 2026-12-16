@@ -16,8 +16,7 @@ from typing import Any
 
 from bastion.core.models import Finding, Path, Report, Severity
 from bastion.core.redaction import redact_value
-from bastion.emitters.json_emitter import html_safe_dumps
-from bastion.rules import catalog
+from bastion.emitters.json_emitter import html_safe_dumps, rule_specs
 
 SARIF_VERSION = "2.1.0"
 SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
@@ -42,7 +41,7 @@ _SECURITY_SEVERITY = {
 }
 
 
-def _rule_descriptors() -> list[dict[str, Any]]:
+def _rule_descriptors(report: Report) -> list[dict[str, Any]]:
     return [
         {
             "id": spec.id,
@@ -68,7 +67,7 @@ def _rule_descriptors() -> list[dict[str, Any]]:
                 "precision": spec.confidence.value.lower(),
             },
         }
-        for spec in catalog.ALL_RULES
+        for spec in rule_specs(report)
     ]
 
 
@@ -81,19 +80,17 @@ def _location(file: str, line: int) -> dict[str, Any]:
     }
 
 
-def _path_for_finding(report: Report, finding: Finding) -> Path | None:
-    """The shortest path whose source is this finding's node, if any."""
-    if finding.node is None or not finding.path_context.on_path:
-        return None
+def _shortest_path_by_node(report: Report) -> dict[str, Path]:
+    """The shortest path through each node. ``report.paths`` is sorted."""
+    index: dict[str, Path] = {}
     for path in report.paths:
-        if any(node.id == finding.node.id for node in path.nodes):
-            return path
-    return None
+        for node in path.nodes:
+            index.setdefault(node.id, path)
+    return index
 
 
-def _message(report: Report, finding: Finding) -> str:
+def _message(finding: Finding, path: Path | None) -> str:
     text = f"[{finding.priority.value}] {finding.title}: {finding.description}"
-    path = _path_for_finding(report, finding)
     if path is not None:
         chain = " -> ".join(node.label() for node in path.nodes)
         prefix = (
@@ -109,12 +106,12 @@ def _message(report: Report, finding: Finding) -> str:
     return text
 
 
-def _related_locations(path: Path | None) -> list[dict[str, Any]]:
+def _related_locations(path: Path | None, prefix: str) -> list[dict[str, Any]]:
     if path is None:
         return []
     related: list[dict[str, Any]] = []
     for index, edge in enumerate(path.edges, start=1):
-        location = _location(edge.evidence.file, edge.evidence.line)
+        location = _location(prefix + edge.evidence.file, edge.evidence.line)
         location["message"] = {
             "text": f"Step {index} ({edge.edge_type.value}): {edge.justification}"
         }
@@ -125,17 +122,24 @@ def _related_locations(path: Path | None) -> list[dict[str, Any]]:
 
 def build_document(report: Report) -> dict[str, Any]:
     report.sort()
-    rule_index = {spec.id: i for i, spec in enumerate(catalog.ALL_RULES)}
+    rule_index = {spec.id: i for i, spec in enumerate(rule_specs(report))}
+
+    by_node = _shortest_path_by_node(report)
+    prefix = report.source_prefix
 
     results: list[dict[str, Any]] = []
     for finding in report.findings:
-        path = _path_for_finding(report, finding)
+        path = (
+            by_node.get(finding.node.id)
+            if finding.node is not None and finding.path_context.on_path
+            else None
+        )
         result: dict[str, Any] = {
             "ruleId": finding.rule_id,
             "level": _LEVEL_BY_SEVERITY[finding.severity],
-            "message": {"text": _message(report, finding)},
-            "locations": [_location(finding.evidence.file, finding.evidence.line)],
-            "partialFingerprints": {"bastionFindingId": finding.id},
+            "message": {"text": _message(finding, path)},
+            "locations": [_location(prefix + finding.evidence.file, finding.evidence.line)],
+            "partialFingerprints": {"bastionFindingId/v2": finding.fingerprint},
             "properties": {
                 "priority": finding.priority.value,
                 "severity": finding.severity.value,
@@ -148,7 +152,7 @@ def build_document(report: Report) -> dict[str, Any]:
         }
         if finding.rule_id in rule_index:
             result["ruleIndex"] = rule_index[finding.rule_id]
-        related = _related_locations(path)
+        related = _related_locations(path, prefix)
         if related:
             result["relatedLocations"] = related
         results.append(result)
@@ -164,7 +168,7 @@ def build_document(report: Report) -> dict[str, Any]:
                         "version": report.version,
                         "semanticVersion": report.version,
                         "informationUri": INFORMATION_URI,
-                        "rules": _rule_descriptors(),
+                        "rules": _rule_descriptors(report),
                     }
                 },
                 "invocations": [
@@ -180,6 +184,9 @@ def build_document(report: Report) -> dict[str, Any]:
                     "postureFormula": report.posture_formula,
                     "criticalPathCount": len(report.critical_paths()),
                     "assumptions": list(report.assumptions),
+                    # Not emitted as results: code-scanning viewers would open an
+                    # alert for each, which is what the suppression was for.
+                    "suppressed": [s.to_dict() for s in report.suppressed],
                     "limitation": (
                         "SARIF has no native graph type. Escalation paths are represented in "
                         "result messages and ordered relatedLocations; the structured graph is "

@@ -11,6 +11,7 @@ produces a warning plus a LOW finding (rule ``L1``) and the scan continues.
 
 from __future__ import annotations
 
+import contextlib
 import fnmatch
 import io
 import json
@@ -32,6 +33,9 @@ MANIFEST_SUFFIXES = (".yaml", ".yml", ".json")
 #: Directories never worth walking into.
 ALWAYS_SKIPPED_DIRS = frozenset(
     {".git", ".hg", ".svn", "node_modules", "__pycache__", ".venv", "venv", ".tox", ".mypy_cache"}
+    # Bastion's own output. Re-reading yesterday's JSON report finds nothing and
+    # costs minutes on a large one.
+    | {"bastion-report"}
 )
 
 # --------------------------------------------------------------------------
@@ -49,10 +53,6 @@ DEFAULT_MAX_FILE_BYTES = 20 * 1024 * 1024
 #: Most manifest files Bastion will enumerate in one scan. Bounds the memory of
 #: discovery against a pathological directory tree. Hitting it is reported.
 DEFAULT_MAX_FILES = 100_000
-
-#: Unrendered Helm template markers. A file containing these is not a manifest
-#: yet; parsing it would be guesswork.
-_HELM_TEMPLATE = re.compile(r"\{\{[-\s]*[^}]*\}\}")
 
 #: Unrendered Helm template markers. A file containing these is not a manifest
 #: yet; parsing it would be guesswork.
@@ -83,15 +83,6 @@ class LoadedDocument:
     @property
     def evidence(self) -> Evidence:
         return Evidence(file=self.file, line=self.line, resource_ref=self.resource_ref)
-
-    def evidence_at(self, *keys: str) -> Evidence:
-        """Evidence pointing at a nested key when the key can be located."""
-        line = line_of(self.body, *keys)
-        return Evidence(
-            file=self.file,
-            line=line if line is not None else self.line,
-            resource_ref=self.resource_ref,
-        )
 
     @property
     def labels(self) -> dict[str, str]:
@@ -244,7 +235,8 @@ class GitignoreFilter:
 
     def __init__(self, root: FsPath, patterns: Iterable[str] | None = None) -> None:
         self.root = root
-        self.rules: list[tuple[str, bool, bool]] = []
+        #: (pattern, negated, directories only, anchored to the root)
+        self.rules: list[tuple[str, bool, bool, bool]] = []
         for pattern in patterns or []:
             self._add(pattern)
 
@@ -270,7 +262,9 @@ class GitignoreFilter:
         pattern = pattern.rstrip("/")
         if not pattern:
             return
-        self.rules.append((pattern.lstrip("/"), negated, dir_only))
+        # As in git, a slash at the start or in the middle ties it to the root.
+        anchored = "/" in pattern
+        self.rules.append((pattern.lstrip("/"), negated, dir_only, anchored))
 
     def ignored(self, path: FsPath, is_dir: bool) -> bool:
         try:
@@ -278,19 +272,38 @@ class GitignoreFilter:
         except ValueError:
             return False
         decision = False
-        for pattern, negated, dir_only in self.rules:
+        for pattern, negated, dir_only, anchored in self.rules:
             if dir_only and not is_dir:
                 continue
-            if self._matches(rel, pattern):
+            if self._matches(rel, pattern, anchored):
                 decision = not negated
         return decision
 
     @staticmethod
-    def _matches(rel: str, pattern: str) -> bool:
-        if "/" in pattern:
-            return fnmatch.fnmatch(rel, pattern) or fnmatch.fnmatch(rel, pattern + "/*")
+    def _matches(rel: str, pattern: str, anchored: bool) -> bool:
+        """Segment by segment, so ``*`` never crosses a ``/``; case-sensitive.
+
+        Parents are tested on the way down, so only the path itself is matched.
+        """
         parts = rel.split("/")
-        return any(fnmatch.fnmatch(part, pattern) for part in parts)
+        if not anchored:
+            return fnmatch.fnmatchcase(parts[-1], pattern)
+        return _segments_match(parts, pattern.split("/"))
+
+
+def _segments_match(parts: list[str], pattern: list[str]) -> bool:
+    """Match path segments, where ``**`` stands for any number of them."""
+    reachable = {0}
+    for segment in pattern:
+        if segment == "**":
+            reachable = set(range(min(reachable, default=len(parts) + 1), len(parts) + 1))
+        else:
+            reachable = {
+                i + 1
+                for i in reachable
+                if i < len(parts) and fnmatch.fnmatchcase(parts[i], segment)
+            }
+    return len(parts) in reachable
 
 
 # --------------------------------------------------------------------------
@@ -363,6 +376,23 @@ def _yaml() -> YAML:
     return parser
 
 
+def decode(raw: bytes) -> str:
+    """UTF-8, or the UTF-16 that Windows PowerShell 5.1 writes on ``kubectl ... >``.
+
+    Read as UTF-8, such an export holds no recognisable resource, so a cluster
+    with a wide-open binding would come out clean.
+    """
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        encoding = "utf-16"
+    elif raw[1:2] == b"\0":
+        encoding = "utf-16-le"
+    elif raw[:1] == b"\0":
+        encoding = "utf-16-be"
+    else:
+        encoding = "utf-8-sig"
+    return raw.decode(encoding, errors="replace")
+
+
 def _relpath(path: FsPath, root: FsPath) -> str:
     try:
         return path.resolve().relative_to(root).as_posix()
@@ -402,7 +432,7 @@ def load_documents(
             if info.st_size > max_bytes:
                 result.warnings.append(f"{rel}: skipped, larger than {max_bytes} bytes")
                 continue
-            text = path.read_text(encoding="utf-8", errors="replace")
+            text = decode(path.read_bytes())
         except OSError as exc:
             result.warnings.append(f"{rel}: unreadable ({exc.strerror or exc})")
             continue
@@ -430,6 +460,8 @@ def load_documents(
                 docs = fallback
             else:
                 result.documents_failed += 1
+                # One bad document must not take its neighbours with it.
+                docs = _salvage(parser, text)
                 message = _first_line(str(exc))
                 if _HELM_TEMPLATE.search(text):
                     result.warnings.append(
@@ -440,7 +472,6 @@ def load_documents(
                 else:
                     result.warnings.append(f"{rel}: could not be parsed ({message})")
                     result.findings.append(_malformed_finding(rel, message))
-                continue
 
         for doc in docs:
             for loaded in _normalise(doc, rel):
@@ -499,6 +530,30 @@ def _parse_all(parser: YAML, text: str) -> list[Any]:
     return list(parser.load_all(io.StringIO(text)))
 
 
+_DOCUMENT_START = re.compile(r"^---(?=\s|$)", re.MULTILINE)
+
+
+def _salvage(parser: YAML, text: str) -> list[Any]:
+    """Parse the documents of a broken multi-document file one at a time.
+
+    Each is padded with the newlines that precede it, so line numbers still point
+    at the real file.
+    """
+    starts = [0, *(m.start() for m in _DOCUMENT_START.finditer(text))]
+    documents: list[Any] = []
+    if len(starts) == 1:
+        return documents
+    line = 0
+    for index, start in enumerate(starts):
+        end = starts[index + 1] if index + 1 < len(starts) else len(text)
+        chunk = text[start:end]
+        # The failure itself is already reported, once per file.
+        with contextlib.suppress(Exception):
+            documents.extend(_parse_all(parser, "\n" * line + chunk))
+        line += chunk.count("\n")
+    return documents
+
+
 def _json_fallback(text: str) -> list[Any] | None:
     """Some exports are strict JSON that ruamel rejects; try json, lose lines.
 
@@ -527,8 +582,8 @@ def _malformed_finding(rel: str, message: str) -> Finding:
         rule_id="L1",
         title="Manifest could not be parsed",
         description=(
-            f"Bastion could not parse this file, so any RBAC or workload it declares is "
-            f"absent from the privilege graph. Parser message: {message}"
+            f"Bastion could not parse this file in full, so RBAC or workloads in the broken "
+            f"part are absent from the privilege graph. Parser message: {message}"
         ),
         severity=Severity.LOW,
         confidence=Confidence.HIGH,
@@ -578,6 +633,10 @@ def _normalise(doc: Any, rel: str) -> Iterator[LoadedDocument]:
     # `kubectl get -o yaml` wraps results in a List.
     if kind.endswith("List") and isinstance(doc.get("items"), list):
         for index, item in enumerate(doc["items"]):
+            if isinstance(item, dict) and "kind" not in item and kind != "List":
+                # A raw API response names the kind once, on the list.
+                item["kind"] = kind.removesuffix("List")
+                item["apiVersion"] = api_version
             fallback = index_line(doc["items"], index, _own_line(doc) or 1)
             for nested in _normalise(item, rel):
                 yield LoadedDocument(
@@ -586,6 +645,7 @@ def _normalise(doc: Any, rel: str) -> Iterator[LoadedDocument]:
                     name=nested.name,
                     namespace=nested.namespace,
                     body=nested.body,
+                    templated_identity=nested.templated_identity,
                     file=rel,
                     line=nested.line if nested.line > 1 else fallback,
                 )
@@ -598,7 +658,8 @@ def _normalise(doc: Any, rel: str) -> Iterator[LoadedDocument]:
     templated = not isinstance(name_raw, (str, int, float, type(None))) or not isinstance(
         namespace_raw, (str, int, float, type(None))
     )
-    name = str(name_raw) or "<unnamed>"
+    generated = metadata.get("generateName")
+    name = str(name_raw or "") or (f"{generated}*" if isinstance(generated, str) else "<unnamed>")
     namespace = str(namespace_raw) if namespace_raw else None
 
     yield LoadedDocument(
@@ -611,13 +672,3 @@ def _normalise(doc: Any, rel: str) -> Iterator[LoadedDocument]:
         file=rel,
         line=_own_line(doc) or 1,
     )
-
-
-def group_by_kind(documents: Iterable[LoadedDocument]) -> dict[str, list[LoadedDocument]]:
-    """Route documents to their handlers, in deterministic order."""
-    grouped: dict[str, list[LoadedDocument]] = {}
-    for doc in documents:
-        grouped.setdefault(doc.kind, []).append(doc)
-    for docs in grouped.values():
-        docs.sort(key=lambda d: (d.file, d.line, d.namespace or "", d.name))
-    return grouped

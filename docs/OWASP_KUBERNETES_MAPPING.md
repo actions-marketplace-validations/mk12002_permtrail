@@ -1,55 +1,43 @@
 # Bastion and the OWASP Kubernetes Top Ten
 
-Bastion is a review-time analyzer for the RBAC- and pod-security-shaped risks in
-the [OWASP Kubernetes Top Ten](https://owasp.org/www-project-kubernetes-top-ten/).
-This page maps every Bastion rule family to the Top Ten item it addresses, and —
-just as importantly — states which items Bastion does **not** cover, so it is
-clear where other tools are still needed.
-
-The value Bastion adds over a per-resource linter is on the categories that are
-*compositional*: K03 (RBAC) and K01 (workload config) are dangerous not one
-resource at a time but in how grants and workloads **chain**. That chaining is
-what Bastion models as a graph.
+This page maps Bastion's rules to the 2025 edition of the
+[OWASP Kubernetes Top Ten](https://kubernetes-top10.owasp.org/), and says which
+items Bastion does **not** cover, so it is clear where you still need other tools.
 
 ## Coverage
 
-| OWASP K8s Top Ten | Bastion rules | Coverage |
+| OWASP 2025 | Bastion rules | Coverage |
 |---|---|---|
-| **K01 — Insecure Workload Configurations** | P1–P8 (privileged, hostPath, hostPID/IPC, added capabilities, run-as-root, writable root FS, `shareProcessNamespace`, `/var/log` hostPath) | **Strong.** Plus a `REACHES_NODE` edge, so a dangerous pod becomes part of a path, not an isolated lint. |
-| **K02 — Supply Chain Vulnerabilities** | — | **Not covered.** Image provenance/signing/SBOM is out of scope. Use Trivy, cosign, Kyverno image rules. |
-| **K03 — Overly Permissive RBAC** | E1–E14 (escalation), H1 (wildcards), H2 (cluster-admin binding), H4 (dangling binding) | **Core strength.** Bastion resolves subject → terminal paths, not just "this Role is broad." |
-| **K04 — Lack of Centralized Policy Enforcement** | admission detection (E2 reports when no *enforcing* pod-security policy is present) | **Partial / diagnostic.** Bastion is not an enforcer; it reports the *absence* of provable enforcement and defers. |
-| **K05 — Inadequate Logging and Monitoring** | — | **Not covered.** Runtime concern; Bastion sees declarations, never behaviour. |
-| **K06 — Broken Authentication Mechanisms** | E5 (impersonation), E9 (TokenRequest), E11 (CSR approval), E13 (provider identity-mapping ConfigMap), H5 (anonymous grants) | **Strong** for the RBAC-expressible identity-assumption paths. |
-| **K07 — Missing Network Segmentation Controls** | N1 (no NetworkPolicy), N2 (allow-all policy), N3 (no egress restriction) | **Covered** for NetworkPolicy coverage analysis (default-allow reasoning). |
-| **K08 — Secrets Management Failures** | E4 (secret read → credential/token takeover), the cluster-wide `<all secrets>` terminal | **Strong** for *who can read* secrets and how they reach them; not for secret *content*/rotation. |
-| **K09 — Misconfigured Cluster Components** | — | **Not covered.** kubelet/etcd/apiserver flags are not in workload manifests. Use kube-bench. |
-| **K10 — Outdated & Vulnerable Components** | — | **Not covered.** Version scanning is out of scope. |
+| **K01 Insecure Workload Configurations** | P1–P8 | **Strong.** A dangerous pod also becomes an edge in the graph, so it is ranked by what it leads to. |
+| **K02 Overly Permissive Authorization Configurations** | E1–E16, H1, H2, H4 | **Core strength.** Bastion resolves which identity reaches what, and in how many steps. |
+| **K03 Secrets Management Failures** | E4, E1 (a pod can mount any Secret in its namespace) | **Partial.** Who can read Secrets and how. Not storage, encryption or rotation. |
+| **K04 Lack Of Cluster Level Policy Enforcement** | E2, E15, plus admission-policy parsing | **Diagnostic.** Reports where no enforcing pod-security policy is visible, and who could switch one off. Bastion does not enforce. |
+| **K05 Missing Network Segmentation Controls** | N1–N3 | **Covered** for NetworkPolicy declarations. |
+| **K06 Overly Exposed Kubernetes Components** | X1 | **Partial.** Finds exposed *workloads* that start a path. Does not check API server, kubelet or dashboard exposure. |
+| **K07 Misconfigured And Vulnerable Cluster Components** | E12 | **Mostly not covered.** Use kube-bench for component flags and Trivy for versions. |
+| **K08 Cluster To Cloud Lateral Movement** | C1, E13 | **Partial.** Finds who can reach a cloud identity (IRSA, GKE, Azure). Does not read cloud IAM, instance metadata access or EKS Pod Identity associations. |
+| **K09 Broken Authentication Mechanisms** | E5, E9, E11, E13, H5 | **Strong** for what RBAC expresses: impersonation, token minting, certificate approval, anonymous grants. |
+| **K10 Inadequate Logging And Monitoring** | none | **Not covered.** A runtime concern. |
 
-## How Bastion differs from a checklist scanner on these items
+The 2022 edition numbered these differently. RBAC was K03 there and is K02 now,
+and supply-chain vulnerabilities were a separate item that Bastion does not cover.
 
-For K01 and K03 especially, most tools report **per-resource** findings ("this
-ClusterRole has a wildcard", "this pod is privileged"). Bastion additionally
-answers the compositional question:
+## How this differs from a checklist
 
-- **K03:** *Which ServiceAccount, through which binding, reaches cluster-admin —
-  and in how many hops?* (E1–E14, resolved as a graph with `Grant.matches`
-  enforcing binding scope so a namespaced binding is never treated as
-  cluster-wide.)
-- **K01 × K03 cross-linkage:** a privileged pod whose ServiceAccount lies on an
-  escalation path is promoted one priority level — the pod-security finding and
-  the RBAC finding are the *same* graph, so the report ranks the ones that are
-  provably part of a chain above identical ones that are not.
+For K01 and K02, most tools report one resource at a time: this ClusterRole has a
+wildcard, this pod is privileged. Bastion also answers the question those findings
+add up to:
+
+- **K02:** which ServiceAccount, through which binding, reaches cluster-admin, and
+  in how many steps.
+- **K01 with K02:** a privileged pod whose ServiceAccount is on an escalation path
+  ranks above an identical pod whose account holds nothing.
+- **K06 to K08:** a path can start at an internet-facing workload and end at a
+  cloud identity.
 
 ## Contributing this upstream
 
-The OWASP Kubernetes project welcomes tooling and methodology contributions. The
-directions where Bastion's approach is most relevant:
-
-- **Attack-path reasoning for K03** — treating RBAC escalation as reachability
-  rather than a per-Role lint, with an explainable, evidence-cited path.
-- **A reproducible RBAC-escalation benchmark** — the calibration corpus and
-  head-to-head in [`CALIBRATION.md`](CALIBRATION.md) / [`COMPARISON.md`](COMPARISON.md)
-  are a starting point for a shared measurement of escalation-path detection.
-
-See the OWASP Kubernetes Top Ten project for current contribution pathways.
+The [escalation conformance suite](https://github.com/mk12002/Bastion/tree/main/tests/fixtures/conformance)
+is a set of small, tool-neutral manifests covering each documented RBAC risk, with
+a safe neighbour for each. It is meant to be usable by any analyser, and is the
+most useful starting point for a shared benchmark.

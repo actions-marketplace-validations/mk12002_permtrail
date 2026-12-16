@@ -152,12 +152,25 @@ def test_alternates_cap_paths_per_terminal():
     assert len(graph.find_paths(a, is_critical_terminal, alternates=0)) == 1
 
 
-def test_expansion_budget_truncates_rather_than_hangs():
+def test_a_spent_budget_costs_alternates_never_the_shortest_path():
+    """The budget bounds extra detail. It must never hide that a route exists."""
     nodes = [sa(f"n{i}") for i in range(30)]
+    admin = NodeRef.cluster_admin()
     edges = [edge(x, y) for x in nodes for y in nodes if x.id != y.id]
+    edges.append(edge(nodes[-1], admin, EdgeType.CAN_BIND, "E6"))
     graph = _build(edges)
-    graph.find_paths(nodes[0], is_critical_terminal, max_depth=6, expansion_budget=500)
+    paths = graph.find_paths(
+        nodes[0], is_critical_terminal, max_depth=6, alternates=50, expansion_budget=1
+    )
     assert graph.truncated is True
+    assert paths and paths[0].length == 2
+
+
+def test_a_dense_graph_without_a_terminal_is_not_searched():
+    nodes = [sa(f"n{i}") for i in range(30)]
+    graph = _build([edge(x, y) for x in nodes for y in nodes if x.id != y.id])
+    assert graph.find_paths(nodes[0], is_critical_terminal, expansion_budget=1) == []
+    assert graph.truncated is False
 
 
 # --------------------------------------------------------------------------

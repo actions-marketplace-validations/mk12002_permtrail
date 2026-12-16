@@ -1,7 +1,6 @@
 # Distribution & launch checklist
 
-Everything in the repository is done and verified. This is the list of the
-remaining steps that need **your accounts and a human click** — none of them can
+This is the list of the remaining steps that need **your accounts and a human click** — none of them can
 be automated from inside the repo. Do them roughly in this order.
 
 Legend: ⬜ to do · 🔗 where · 💡 how
@@ -10,6 +9,8 @@ Legend: ⬜ to do · 🔗 where · 💡 how
 
 ## 0. One-time account setup (do once, ever)
 
+- ℹ️ **Package name.** `bastion` alone cannot be used: PyPI refuses names of standard
+  library modules, and Python 2 had one called `Bastion`. `bastion-k8s` is free.
 - ⬜ **PyPI Trusted Publisher**
   🔗 <https://pypi.org/manage/project/bastion-k8s/settings/publishing/>
   💡 Add a publisher: owner `mk12002`, repo `Bastion`, workflow `release.yml`,
@@ -29,6 +30,14 @@ Legend: ⬜ to do · 🔗 where · 💡 how
 
 ---
 
+- ⬜ **Repository description and topics**
+  🔗 repo → **About** (gear icon)
+  💡 The repository currently has neither, so GitHub search cannot find it.
+  Suggested topics: `kubernetes`, `rbac`, `kubernetes-security`, `attack-path`,
+  `static-analysis`, `sarif`, `devsecops`.
+
+---
+
 ## 1. Cut the version (in the repo, then push)
 
 - ⬜ Confirm the version is what you want in `pyproject.toml`,
@@ -43,7 +52,8 @@ Legend: ⬜ to do · 🔗 where · 💡 how
   ```
   💡 The tag push triggers `.github/workflows/release.yml`: it builds the wheel,
   verifies it runs a full **offline** scan, checks the tag matches the version,
-  and publishes to PyPI. Watch it under the repo's **Actions** tab.
+  publishes to PyPI, and pushes `ghcr.io/mk12002/bastion`. After the first push,
+  make the package public under your profile → **Packages**. Watch it under the repo's **Actions** tab.
 
 Full detail: [`RELEASING.md`](RELEASING.md).
 
@@ -76,6 +86,10 @@ Full detail: [`RELEASING.md`](RELEASING.md).
 
 - ⬜ **PyPI page** live: <https://pypi.org/project/bastion-k8s/> — try
   `pip install bastion-k8s` in a clean venv and run `bastion version`.
+- ⬜ **Container image** works:
+  `docker run --rm ghcr.io/mk12002/bastion:0.1.0 version`.
+- ⬜ **README and recipes**: replace `mk12002/Bastion@main` with `@v0.1.0` and drop
+  the "not on PyPI until" note.
 - ⬜ **Docs site** live: `https://mk12002.github.io/Bastion/` (a few minutes after
   the `docs` workflow finishes).
 - ⬜ **Cite this repository** button shows on the repo home (from `CITATION.cff`).
@@ -105,11 +119,11 @@ Full detail: [`RELEASING.md`](RELEASING.md).
 
 ## 7. Later, if you want the credibility jump
 
-- ⬜ **OWASP Kubernetes** contribution around attack-path reasoning for K03 /
+- ⬜ **OWASP Kubernetes** contribution around attack-path reasoning for K02 (2025) /
   a shared RBAC-escalation benchmark. Starting point:
   [`docs/OWASP_KUBERNETES_MAPPING.md`](docs/OWASP_KUBERNETES_MAPPING.md).
 
 ---
 
-*Nothing above is blocked by the code — every artifact it references already
-exists and is verified. These are purely the account-and-click steps.*
+- ⬜ **Update the paper's numbers.** Its evaluation is still the August 2026 run;
+  the current one is in `docs/CALIBRATION.md`.

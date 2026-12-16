@@ -96,6 +96,8 @@ _KYVERNO_PRIVILEGED_RULE = """
             containers:
               - =(securityContext):
                   =(privileged): "false"
+            =(volumes):
+              - X(hostPath): "null"
 """
 
 
@@ -194,6 +196,11 @@ spec:
         pattern:
           spec:
             =(hostPID): "false"
+            =(volumes):
+              - X(hostPath): "null"
+            containers:
+              - =(securityContext):
+                  =(privileged): "false"
 """
     )
     assert adm.enforces("app") is True
@@ -224,6 +231,8 @@ spec:
             containers:
               - =(securityContext):
                   =(privileged): "false"
+            =(volumes):
+              - X(hostPath): "null"
 """
     )
     assert adm.enforces("prod") is True
@@ -256,6 +265,11 @@ spec:
         pattern:
           spec:
             =(hostPID): "false"
+            =(volumes):
+              - X(hostPath): "null"
+            containers:
+              - =(securityContext):
+                  =(privileged): "false"
 """
     )
     assert adm.enforces("app") is True          # covered (cluster-wide minus excludes)
@@ -287,6 +301,11 @@ spec:
         pattern:
           spec:
             =(hostPID): "false"
+            =(volumes):
+              - X(hostPath): "null"
+            containers:
+              - =(securityContext):
+                  =(privileged): "false"
 """
     )
     assert adm.enforces("anything") is False
@@ -353,6 +372,11 @@ spec:
     kinds:
       - apiGroups: [""]
         kinds: [Pod]
+---
+apiVersion: constraints.gatekeeper.sh/v1beta1
+kind: K8sPSPHostFilesystem
+metadata:
+  name: psp-host-filesystem
 """
     )
     assert adm.enforces("anything") is True  # default enforcementAction is deny
@@ -382,6 +406,11 @@ metadata:
 spec:
   match:
     namespaces: ["prod"]
+---
+apiVersion: constraints.gatekeeper.sh/v1beta1
+kind: K8sPSPPrivilegedContainer
+metadata:
+  name: no-privileged
 """
     )
     assert adm.enforces("prod") is True

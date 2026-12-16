@@ -6,6 +6,114 @@ All notable changes to Bastion are recorded here. The format follows
 
 ## [Unreleased]
 
+### Correctness: routes that were missed
+
+Each of these produced a clean or nearly clean report on a tree with a real route
+to cluster-admin. All are covered by `tests/test_conformance.py`.
+
+- **Built-in roles are resolved.** A ClusterRoleBinding to the built-in
+  `cluster-admin` scored 100/100. The upstream rules of 31 default roles now ship
+  with the package (`src/bastion/data/`).
+- **Implicit groups.** Grants to `system:serviceaccounts[:ns]`,
+  `system:authenticated` and `system:masters` reach their members.
+- **Undeclared ServiceAccounts** that a binding or workload names are part of the
+  graph.
+- **The fan-out cap no longer hides targets.** With more than 25 ServiceAccounts in
+  a namespace, the privileged one could be dropped. Only dead ends are now.
+- **E6** covers `update` and `patch` on bindings. **E12** covers
+  MutatingAdmissionPolicy. **E1** knows that a pod can mount any Secret in its
+  namespace. **E3** covers `update` on ephemeral containers.
+- **E13** reports a cluster-wide ConfigMap write at LOW confidence when nothing in
+  the input is in `kube-system`.
+- **One malformed document no longer discards its neighbours**, and typed lists whose
+  items lack `kind` (raw API responses) are understood.
+- NetworkPolicy `matchExpressions`, transitive role aggregation, and pod-template
+  labels are handled.
+- **A ServiceAccount bound by its username** (`User system:serviceaccount:ns:name`) is
+  the account itself. Such a binding to cluster-admin drew no path.
+- **Two definitions of one role are combined, with a warning.** The last file used to
+  win, so a harmless overlay could hide a wide-open base.
+- **UTF-16 files are read.** Windows PowerShell 5.1 writes them on
+  `kubectl ... > cluster.yaml`, and the export came out as "no resources found".
+- **`.gitignore` patterns match as git matches them.** `/charts` also skipped
+  `apps/charts`, and `apps/*.yaml` also skipped files in deeper directories.
+- **An admission policy silences E2 only if it blocks both privileged pods and
+  `hostPath`.** A policy that checked only `runAsNonRoot`, or had the word
+  "privileged" in its message, was enough before. Wildcards in namespace lists,
+  per-namespace audit overrides, and matches on labels, names or users are taken into
+  account.
+- **Impersonation of `system:masters` by name** is found when the rule also lists
+  `serviceaccounts`.
+- N3 counts an allow-all egress policy even when another policy restricts egress,
+  because policies add up.
+- Reaching the limit of 100,000 files is reported.
+
+### Correctness: findings that were overstated
+
+- **`bind` and `escalate` are no longer interchangeable.** Holding either without the
+  write it applies to derives no path.
+- A RoleBinding to cluster-admin is P1 and described as confined to its namespace.
+- Hardening findings on a path (missing limits, writable root filesystem) are raised
+  by at most one level, never to P0.
+- Impersonating one named user is no longer an automatic P0.
+- A `hostPath` counts as access to the node only for paths that give it away. Every
+  path did before, `/srv/data` included.
+- N2 no longer flags `podSelector: {}` on its own, which admits only the policy's own
+  namespace. A DNS-only egress rule counts as a restriction for N3.
+- RUNS_AS respects `automountServiceAccountToken` on the ServiceAccount as well as
+  the pod.
+
+### Added
+
+- **`bastion fix`**, and a *Where to start* section in reports: the bindings that
+  close the most routes, each measured by re-running the analysis.
+- **Rules E15** (namespace labels), **E16** (custom resources that act through a
+  controller), **X1** (internet-facing workload starts a path) and **C1** (cloud
+  identity another subject can reach).
+- **`--config`**: suppressions with a required reason and optional expiry, and custom
+  rules. See `docs/CONFIGURATION.md`.
+- **`--baseline`**, **`--strict`**, and `--to cloud`.
+- **Markdown output** for `scan` and `diff`, escaped for use in pull-request comments.
+- **`bastion graph`**: BloodHound OpenGraph, Graphviz DOT and JSON.
+- **Escalation conformance suite**: 22 tool-neutral cases with safe neighbours.
+- `diff` reports findings that became more urgent, and `--fail-on-new` counts them.
+- JSON report: `fixPlan`, `suppressed`, and a `fingerprint` on each finding. The
+  schema stays `bastion-report/1`; existing fields are unchanged.
+
+### Changed
+
+- **Path search is about 35 times faster on large inputs** (1,000 synthetic
+  workloads: 3 minutes to 5 seconds) and always finds the shortest path. The budget
+  now limits only alternates.
+- **`diff` no longer calls an old path new.** A path already walkable in the baseline
+  is not reported when it moves into view. Pass the graphs to `diff.compare` to get
+  this from Python.
+- **The GitHub Action** checks out the base branch itself (`base-ref`), writes a job
+  summary, can comment and upload SARIF, installs the pinned ref by default, and no
+  longer substitutes inputs into shell code.
+- SARIF locations are relative to the working directory, so code scanning can open
+  them, and the partial fingerprint no longer changes when lines move.
+- Redirected output is always UTF-8, including on Windows.
+- `diff` prints warnings about both sides and says which. An output directory that
+  cannot be written is a usage error, not a traceback.
+- Pods and Jobs with only a `generateName` are listed as `prefix-*`.
+- Tests run the command as a separate process, and CI fails below 95% branch coverage.
+- CI runs the tests on Windows and runs the Action itself. The release workflow also
+  publishes a container image.
+
+### Calibration
+
+Re-ran the nine-chart corpus on the same chart versions: 224 findings, 65 P0 and 72
+escalation paths, up from 210, 57 and 49. See `docs/CALIBRATION.md` for what caused
+the change.
+
+### Fixed in the documentation
+
+- The CI recipes used `git worktree add /tmp/base "$GITHUB_BASE_REF"`, which fails on
+  a fresh runner.
+- The OWASP mapping follows the 2025 list, and `PRIOR_ART.md` no longer claims that
+  no comparable tool exists.
+
 ### Packaged as a product (src/ layout, examples, docs site, community files)
 
 - **src/ layout.** The package moved to `src/bastion/` — the modern packaging

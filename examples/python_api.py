@@ -38,12 +38,12 @@ def main() -> None:
         print(
             f"  {finding.priority.name}  {finding.rule_id}  "
             f"{finding.resource_namespace or '-'}/{finding.resource_name}  "
-            f"— {finding.title}"
+            f"- {finding.title}"
         )
 
     print("\nEscalation paths (each edge is explained and cites file:line):")
     for path in report.paths:
-        print(f"\n  {path.source.name} → {path.terminal.name}  "
+        print(f"\n  {path.source.name} -> {path.terminal.name}  "
               f"({path.length} hop, {path.confidence.name} confidence)")
         for i, edge in enumerate(path.edges, 1):
             print(f"    {i}. [{edge.rule_id}] {edge.justification}")

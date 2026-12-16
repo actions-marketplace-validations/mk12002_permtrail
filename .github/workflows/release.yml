@@ -27,6 +27,16 @@ jobs:
         with:
           python-version: "3.12"
 
+      # PyPI shows the README on its own, where a relative link goes nowhere.
+      - name: Make README links absolute
+        run: |
+          blob="https://github.com/mk12002/Bastion/blob/main"
+          raw="https://raw.githubusercontent.com/mk12002/Bastion/main"
+          sed -i -E \
+            -e "s#src=\"docs/#src=\"$raw/docs/#g" \
+            -e "s#\]\(([A-Za-z][A-Za-z0-9_./-]*)(\#[a-z-]+)?\)#]($blob/\1\2)#g" \
+            README.md
+
       - name: Build
         run: |
           pip install build twine
@@ -76,3 +86,27 @@ jobs:
 
       - name: Publish
         uses: pypa/gh-action-pypi-publish@15c56dba361d8335944d31a2ecd17d700fc7bcbc # v1.12.4
+
+  image:
+    name: publish the container image to GHCR
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Build, verify with no network, push
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          image="ghcr.io/mk12002/bastion"
+          version="${GITHUB_REF_NAME#v}"
+          docker build -t "$image:$version" -t "$image:latest" .
+          docker run --rm --network none --read-only \
+            -v "$PWD/tests/fixtures/hardened:/work:ro" \
+            "$image:$version" scan /work --format json --stdout --fail-on P3 > /dev/null
+          echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          docker push "$image:$version"
+          docker push "$image:latest"

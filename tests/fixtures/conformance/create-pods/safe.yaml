@@ -1,0 +1,34 @@
+# Part of the Bastion escalation conformance suite. See README.md here.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: ci, namespace: app}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: app
+  labels: {pod-security.kubernetes.io/enforce: restricted}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: boss, namespace: ops}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: boss-is-admin}
+subjects: [{kind: ServiceAccount, name: boss, namespace: ops}]
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster-admin}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: under-test, namespace: app}
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: under-test, namespace: app}
+subjects: [{kind: ServiceAccount, name: ci, namespace: app}]
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: under-test}

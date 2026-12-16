@@ -205,7 +205,7 @@ false-negative-safe direction for a security tool.
 
 ## 6.5 Path search and scoring
 
-Paths are found by breadth-first search over simple paths (cycle-safe), sorted
+Paths are found by best-first search over simple paths, guided by exact reverse distances (cycle-safe), sorted
 before every expansion for determinism, and bounded by a maximum depth, a
 per-terminal alternates cap, and a global expansion budget that degrades to a
 truncated-but-labelled report. Priority (P0–P3) is a documented function of

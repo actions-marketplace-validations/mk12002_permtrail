@@ -226,7 +226,7 @@ def p6_writable_root(ctx: AnalysisContext, workload: WorkloadDef) -> None:
 
 def p7_token_automount(ctx: AnalysisContext, workload: WorkloadDef) -> None:
     spec = catalog.rule("P7")
-    if workload.automount_token is False:
+    if not ctx.token_mounted(workload):
         return
     sa_node = workload.service_account_node()
     sa_has_permissions = any(

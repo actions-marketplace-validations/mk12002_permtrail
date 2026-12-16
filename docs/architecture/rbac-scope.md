@@ -28,8 +28,13 @@ def matches(self, verb, resource, api_group=CORE_GROUP) -> bool:
 ```
 
 Because every rule queries grants through this one method, **no rule can forget**
-the scope boundary. The alternative — re-deriving scope in each of the fourteen
-escalation rules — invites exactly the inconsistency that produces phantom paths.
+the scope boundary. The alternative — re-deriving scope in each escalation
+rule — invites exactly the inconsistency that produces phantom paths.
+
+There is one exception, and it is in Kubernetes rather than in Bastion. The API
+server authorises a request for the Namespace object `foo` *in* namespace `foo`,
+so a RoleBinding there can let a subject edit its own Namespace. Rule E15, which is
+about namespace labels, checks the rule directly for that reason.
 
 ## Other semantics the matcher gets right
 
@@ -38,6 +43,13 @@ escalation rules — invites exactly the inconsistency that produces phantom pat
 - **`resourceNames` narrows** where Kubernetes honours it (get/list/watch/
   update/patch/delete) and is *ignored on `create`* — which Bastion states,
   because Kubernetes ignores it there too.
+- **`bind` and `escalate` are different.** `bind` lifts the API server's
+  privilege-escalation check for bindings, `escalate` for roles.
+- **Implicit groups.** Every ServiceAccount is in `system:serviceaccounts`,
+  `system:serviceaccounts:<namespace>` and `system:authenticated`, so grants to
+  those groups reach it.
+- **Built-in roles** carry their upstream rules unless the manifests define a role
+  with the same name.
 - **Aggregated ClusterRoles** are resolved from the provided manifests, and the
   limitation (the aggregation controller sees roles Bastion cannot) is stated in
   every report.

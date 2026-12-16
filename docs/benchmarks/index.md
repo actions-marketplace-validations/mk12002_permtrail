@@ -4,21 +4,45 @@ The claim "Bastion finds escalation paths a linter can't" is only worth anything
 with evidence. This is the evidence — reproducible, on real public software, with
 the method written down so anyone can re-run it.
 
+## Conformance: every documented RBAC risk
+
+The [escalation conformance suite](https://github.com/mk12002/Bastion/tree/main/tests/fixtures/conformance)
+holds small manifests for 21 ways to escalate through RBAC, taken from the
+Kubernetes
+[RBAC good practices](https://kubernetes.io/docs/concepts/security/rbac-good-practices/)
+and later additions, plus a trap that only looks like one. Each has a safe
+neighbour that must stay silent. Bastion's CI checks all of them in both
+directions on every commit, and the manifests work with any analyser.
+
+## Speed
+
+A synthetic tree with one ServiceAccount, role, binding and Deployment per
+workload, scanned on a laptop (Windows, Python 3.11) to JSON:
+
+| Workloads | Time |
+|---|---|
+| 100 | 0.7 s |
+| 300 | 1.6 s |
+| 1,000 | 5.1 s |
+
+These are with `--fix-plan 0`. The default three-step plan re-runs the analysis up
+to nine times and took 17 seconds in total at 1,000 workloads.
+
 ## Calibration: nine real Helm charts
 
 Bastion was run over **374 rendered manifests** from nine widely-used public Helm
 charts (argo-cd, kube-prometheus-stack, kyverno, cert-manager, argo-workflows,
-ingress-nginx, promtail, prometheus-node-exporter, grafana), re-run 2026-08 on
-the mode-parsing admission engine.
+ingress-nginx, promtail, prometheus-node-exporter, grafana), re-run in December 2026 on
+the current engine.
 
 | Metric | Value |
 |---|---|
 | Manifests scanned | 374 |
-| Total findings | 210 |
-| P0 findings | 57 |
-| Escalation paths | 49 |
-| Posture range | 18–93 (median 35) |
-| Slowest scan | < 6 s (kyverno, ~88k lines) |
+| Total findings | 224 |
+| P0 findings | 65 |
+| Escalation paths | 72 |
+| Posture range | 13–93 (median 31) |
+| Slowest scan | about 6 s (kyverno, ~88k lines) |
 
 Real escalation paths in shipped software — each verifiable at file:line:
 
@@ -37,7 +61,7 @@ Same corpus, three tools:
 |---|---|---|---|
 | kube-score | 408 | 0 (no RBAC checks) | **0** |
 | checkov | 366 failed checks (405 resources) | ~58 RBAC-relevant | **0** (per-resource lints) |
-| **Bastion** | 210 | the whole tool | **49 paths** (70 escalation findings) |
+| **Bastion** | 224 | the whole tool | **72 paths** (86 escalation findings) |
 
 The distinction is the last column: kube-score has no RBAC checks; checkov *does*
 and they fire — but neither resolves a **subject → cluster-admin chain**. A

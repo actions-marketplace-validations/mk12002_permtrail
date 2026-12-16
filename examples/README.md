@@ -27,6 +27,9 @@ bastion scan examples/manifests/vulnerable.yaml --format sarif --fail-on P0
 
 # Does the change introduce a NEW route? (hardened -> vulnerable does)
 bastion diff examples/manifests/hardened.yaml examples/manifests/vulnerable.yaml --fail-on-new-path
+
+# Which binding should I fix first?
+bastion fix examples/manifests/vulnerable.yaml
 ```
 
 ## Python API

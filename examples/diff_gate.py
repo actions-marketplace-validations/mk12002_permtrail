@@ -32,27 +32,32 @@ def _scan(manifest: pathlib.Path):
             analysis=AnalysisOptions(include_system=False),
             timestamp="2026-01-01T00:00:00Z",
         )
-    ).report
+    )
 
 
 def main() -> int:
     base = _scan(HERE / "manifests" / "hardened.yaml")
     candidate = _scan(HERE / "manifests" / "vulnerable.yaml")
 
-    result = diff.compare(base, candidate, timestamp="2026-01-01T00:00:00Z")
+    result = diff.compare(
+        base.report,
+        candidate.report,
+        baseline_graph=base.graph,
+        candidate_graph=candidate.graph,
+    )
 
     new_critical = result.introduced_critical_paths
     print(f"Newly introduced findings: {len(result.introduced_findings)}")
     print(f"Newly introduced paths to a critical terminal: {len(new_critical)}\n")
     for path in new_critical:
-        print(f"  NEW: {path.source.name} → {path.terminal.name} "
+        print(f"  NEW: {path.source.name} -> {path.terminal.name} "
               f"({path.length} hop, {path.confidence.name})")
 
     # Fail the gate if the change introduces any new critical path.
     if new_critical:
-        print("\nGate: FAIL — this change introduces a new route to a critical terminal.")
+        print("\nGate: FAIL - this change introduces a new route to a critical terminal.")
         return 1
-    print("\nGate: PASS — no new critical routes introduced.")
+    print("\nGate: PASS - no new critical routes introduced.")
     return 0
 
 
