@@ -1,10 +1,10 @@
 # Configuration
 
-Bastion needs no configuration. Use a file when you want to record an accepted
+Permtrail needs no configuration. Use a file when you want to record an accepted
 risk or add a rule of your own. Pass it explicitly:
 
 ```bash
-bastion scan ./manifests --config bastion.yaml --fail-on P0
+permtrail scan ./manifests --config permtrail.yaml --fail-on P0
 ```
 
 `scan`, `diff` and `rules` accept `--config`. Any mistake in the file (an unknown
@@ -12,7 +12,7 @@ key, a misspelt rule id, a missing reason) stops the run with exit code `2`.
 
 ## Why the file is never found automatically
 
-If Bastion picked up a `bastion.yaml` from the scanned tree, a pull request could
+If Permtrail picked up a `permtrail.yaml` from the scanned tree, a pull request could
 add a suppression for the very finding it introduces, and the gate would pass. In
 CI, point `--config` at a copy the author of the change does not control. The
 GitHub Action does this for you: with `base-ref` set, it reads the file from the
@@ -37,7 +37,7 @@ suppressions:
 
 | Key | Meaning |
 |---|---|
-| `rule` | A rule id from `bastion rules list`, or one of your own |
+| `rule` | A rule id from `permtrail rules list`, or one of your own |
 | `resource` | `Kind/namespace/name`, or `Kind/name` for cluster-scoped objects, users and groups. `*` and `?` are wildcards, and `*` also matches `/` |
 | `path.from` | The starting subject, written like `resource` |
 | `path.to` | The target as reports print it: `cluster-admin`, `cluster nodes`, or `*` (the default) |
@@ -92,16 +92,16 @@ reports a finding; it does not add an edge to the privilege graph.
 
 ## Baselines
 
-A baseline is the simplest way to adopt Bastion on a tree that already has
+A baseline is the simplest way to adopt Permtrail on a tree that already has
 findings. It needs no configuration file:
 
 ```bash
-bastion scan ./manifests --format json --out ./baseline
-bastion scan ./manifests --baseline ./baseline/bastion-report.json --fail-on P1
+permtrail scan ./manifests --format json --out ./baseline
+permtrail scan ./manifests --baseline ./baseline/permtrail-report.json --fail-on P1
 ```
 
 The gate then counts only findings that are new, or whose priority got worse.
 Findings are matched by rule, resource and scope, not by file and line.
 Regenerate the baseline when you fix something, so it cannot come back unnoticed.
 
-On pull requests, prefer [`bastion diff`](CI_RECIPES.md): it needs no stored file.
+On pull requests, prefer [`permtrail diff`](CI_RECIPES.md): it needs no stored file.

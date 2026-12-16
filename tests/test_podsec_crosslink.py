@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import pytest
 
-from bastion.core.models import EdgeType, Priority, Severity
-from bastion.parsers import loader
-from bastion.parsers.workloads import POD_SPEC_PATHS, parse_workloads
+from permtrail.core.models import EdgeType, Priority, Severity
+from permtrail.parsers import loader
+from permtrail.parsers.workloads import POD_SPEC_PATHS, parse_workloads
 
 from .conftest import findings_for, fixture, graph_edges, report, rule_ids
 

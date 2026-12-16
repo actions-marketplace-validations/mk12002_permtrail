@@ -6,7 +6,7 @@
 # approve certificates and rewrite admission webhooks.
 #
 # It cannot. A namespaced binding only ever applies to namespaced resources.
-# Bastion must report the namespaced escalations (E1, E3-E9) and none of the
+# Permtrail must report the namespaced escalations (E1, E3-E9) and none of the
 # cluster-scoped ones (E10-E14).
 ---
 apiVersion: v1

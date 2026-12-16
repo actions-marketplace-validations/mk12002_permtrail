@@ -1,13 +1,13 @@
-# Bastion — a minimal, offline Kubernetes RBAC/pod-security attack-path analyzer.
+# Permtrail — a minimal, offline Kubernetes RBAC/pod-security attack-path analyzer.
 #
-# The image runs the exact same `bastion` CLI as a local install. It needs no
-# network at runtime (Bastion never calls an API server), so it is built to run
+# The image runs the exact same `permtrail` CLI as a local install. It needs no
+# network at runtime (Permtrail never calls an API server), so it is built to run
 # as a non-root user with a read-only filesystem and no added capabilities.
 #
-#   docker build -t bastion:local .
-#   docker run --rm -v "$PWD/manifests:/work:ro" bastion:local scan /work --format sarif --stdout
+#   docker build -t permtrail:local .
+#   docker run --rm -v "$PWD/manifests:/work:ro" permtrail:local scan /work --format sarif --stdout
 #
-# Mount your manifests read-only at /work and pass any `bastion` command.
+# Mount your manifests read-only at /work and pass any `permtrail` command.
 
 # ---- build stage: produce a wheel so the runtime image carries no build tools -
 FROM python:3.12-slim AS build
@@ -19,14 +19,14 @@ RUN pip install --no-cache-dir build \
 # ---- runtime stage: just Python + the wheel + its one dependency --------------
 FROM python:3.12-slim AS runtime
 
-# A non-root user. Bastion only ever reads files, so it never needs privilege.
-RUN useradd --create-home --uid 10001 bastion
+# A non-root user. Permtrail only ever reads files, so it never needs privilege.
+RUN useradd --create-home --uid 10001 permtrail
 COPY --from=build /dist/*.whl /tmp/
 RUN pip install --no-cache-dir /tmp/*.whl && rm -f /tmp/*.whl
 
-USER bastion
+USER permtrail
 WORKDIR /work
 
-# `bastion` is the console entry point declared in pyproject.toml.
-ENTRYPOINT ["bastion"]
+# `permtrail` is the console entry point declared in pyproject.toml.
+ENTRYPOINT ["permtrail"]
 CMD ["--help"]

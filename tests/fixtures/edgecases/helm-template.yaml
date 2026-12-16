@@ -1,6 +1,6 @@
-# An unrendered Helm template. Bastion must skip this with a warning rather
+# An unrendered Helm template. Permtrail must skip this with a warning rather
 # than guess at what the values would be. Render the chart first:
-#   helm template ./chart | bastion scan -
+#   helm template ./chart | permtrail scan -
 apiVersion: v1
 kind: ServiceAccount
 metadata:

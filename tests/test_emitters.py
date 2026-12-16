@@ -7,11 +7,11 @@ import re
 
 import pytest
 
-from bastion.core.redaction import REDACTED, redact_text, redact_value
-from bastion.emitters.html_emitter import MAX_RENDERED_PATHS, render_html, render_path_svg
-from bastion.emitters.json_emitter import render_json
-from bastion.emitters.sarif_emitter import render_sarif
-from bastion.rules import catalog
+from permtrail.core.redaction import REDACTED, redact_text, redact_value
+from permtrail.emitters.html_emitter import MAX_RENDERED_PATHS, render_html, render_path_svg
+from permtrail.emitters.json_emitter import render_json
+from permtrail.emitters.sarif_emitter import render_sarif
+from permtrail.rules import catalog
 
 from .conftest import report
 
@@ -30,8 +30,8 @@ FIXTURES_UNDER_TEST = ["escalation", "chain", "hygiene", "podsec", "hardened", "
 def test_output_is_byte_identical_across_two_scans(name, fmt):
     """Two independent scans of the same tree, rendered twice, must match byte
     for byte - including the order of paths and the order of edges in each."""
-    from bastion.core import engine
-    from bastion.rules.context import AnalysisOptions
+    from permtrail.core import engine
+    from permtrail.rules.context import AnalysisOptions
 
     from .conftest import FIXED_TIMESTAMP, fixture
 
@@ -136,7 +136,7 @@ def test_sarif_shape_is_valid_2_1_0():
     assert sarif["$schema"].endswith("sarif-2.1.0.json")
     run = sarif["runs"][0]
     driver = run["tool"]["driver"]
-    assert driver["name"] == "Bastion"
+    assert driver["name"] == "Permtrail"
     assert len(driver["rules"]) == len(catalog.ALL_RULES)
 
     rule_ids = {r["id"] for r in driver["rules"]}
@@ -241,8 +241,8 @@ def test_html_escapes_hostile_resource_names():
 
     from ruamel.yaml import YAML
 
-    from bastion.core import engine
-    from bastion.parsers import loader
+    from permtrail.core import engine
+    from permtrail.parsers import loader
 
     text = """
 apiVersion: v1
@@ -258,7 +258,7 @@ metadata:
 
     html = render_html(report("escalation"))
     assert "<img src=x" not in html  # sanity: the fixture has no such name
-    from bastion.emitters.html_emitter import esc
+    from permtrail.emitters.html_emitter import esc
 
     assert esc("<img src=x onerror=alert(1)>") == (
         "&lt;img src=x onerror=alert(1)&gt;"

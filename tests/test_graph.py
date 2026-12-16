@@ -11,12 +11,12 @@ import random
 
 import pytest
 
-from bastion.core.graph import (
+from permtrail.core.graph import (
     PrivilegeGraph,
     is_critical_terminal,
     terminal_predicate_for,
 )
-from bastion.core.models import (
+from permtrail.core.models import (
     Confidence,
     Edge,
     EdgeType,

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from bastion.core.models import Confidence, EdgeType, NodeType, Priority, Severity
+from permtrail.core.models import Confidence, EdgeType, NodeType, Priority, Severity
 
 from .conftest import findings_for, graph_edges, report, rule_ids
 
@@ -314,13 +314,13 @@ def test_every_escalation_rule_has_a_fixture_that_fires_it(rule_id):
 
 def test_e6_prevention_caveat_is_computed_not_a_hedge():
     """The chain fixture's controller-sa can create ClusterRoleBindings but holds
-    neither escalate nor admin, so Bastion must *compute* that prevention applies
+    neither escalate nor admin, so Permtrail must *compute* that prevention applies
     and mark the edge MEDIUM — not merely ask the reader to 'confirm'."""
     e6 = [e for e in graph_edges("chain") if e.rule_id == "E6"]
     assert e6, "the chain fixture must produce an E6 edge"
     edge = e6[0]
     assert edge.confidence is Confidence.MEDIUM
-    assert "Bastion computed that the subject does not already hold" in edge.justification
+    assert "Permtrail computed that the subject does not already hold" in edge.justification
     # the old heuristic hedge must be gone
     assert "confirm whether that check applies" not in edge.justification
 
@@ -352,8 +352,8 @@ roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: rbac-wri
 """.replace("VERB", verb),
         encoding="utf-8",
     )
-    from bastion.core import engine
-    from bastion.rules.context import AnalysisOptions
+    from permtrail.core import engine
+    from permtrail.rules.context import AnalysisOptions
 
     rep = engine.scan(
         engine.ScanOptions(

@@ -1,6 +1,6 @@
 # Architecture overview
 
-Bastion is a pipeline of pure stages: files in, a report out, nothing in between
+Permtrail is a pipeline of pure stages: files in, a report out, nothing in between
 that touches a cluster or the network. This page is the map; each stage links to
 the code that implements it.
 
@@ -22,7 +22,7 @@ flowchart TD
 
 ## The stages
 
-**Loading** — [`parsers/loader.py`](https://github.com/mk12002/Bastion/blob/main/src/bastion/parsers/loader.py)
+**Loading** — [`parsers/loader.py`](https://github.com/mk12002/permtrail/blob/main/src/permtrail/parsers/loader.py)
 reads every manifest with a safe round-trip YAML parser, preserving line numbers
 for evidence. It refuses unrendered Helm templates by inspecting whether a
 resource's *identity* (kind/name/namespace) parsed as a scalar — a rendered
@@ -30,17 +30,17 @@ manifest with `{{ }}` only in its *values* is analysed normally.
 
 **Parsing** — four parsers turn documents into clean model objects:
 
-- **RBAC** ([`parsers/rbac.py`](https://github.com/mk12002/Bastion/blob/main/src/bastion/parsers/rbac.py))
+- **RBAC** ([`parsers/rbac.py`](https://github.com/mk12002/permtrail/blob/main/src/permtrail/parsers/rbac.py))
   flattens Roles/ClusterRoles and their bindings into `Grant` records. All scope
   correctness lives in one method, `Grant.matches` — so **no rule can forget**
   that a namespaced binding never grants a cluster-scoped resource, however
   permissive the ClusterRole it names. See [RBAC scope](rbac-scope.md).
-- **Workloads** ([`parsers/workloads.py`](https://github.com/mk12002/Bastion/blob/main/src/bastion/parsers/workloads.py))
+- **Workloads** ([`parsers/workloads.py`](https://github.com/mk12002/permtrail/blob/main/src/permtrail/parsers/workloads.py))
   extracts the podSpec from every controller kind.
-- **Network** ([`parsers/network.py`](https://github.com/mk12002/Bastion/blob/main/src/bastion/parsers/network.py))
+- **Network** ([`parsers/network.py`](https://github.com/mk12002/permtrail/blob/main/src/permtrail/parsers/network.py))
   computes NetworkPolicy coverage and parses admission policies by *mode*,
   *target*, and *scope*.
-- **Exposure** ([`parsers/exposure.py`](https://github.com/mk12002/Bastion/blob/main/src/bastion/parsers/exposure.py))
+- **Exposure** ([`parsers/exposure.py`](https://github.com/mk12002/permtrail/blob/main/src/permtrail/parsers/exposure.py))
   works out which workloads are reachable from outside the cluster.
 
 The RBAC parser also fills in what manifests leave out: the rules of the roles
@@ -52,24 +52,24 @@ referenced but not declared.
 function over an `AnalysisContext`; each carries a false-positive note and names
 the exact rule/binding to delete. See [the rule families](rules.md).
 
-**Graph & pathfinding** — [`core/graph.py`](https://github.com/mk12002/Bastion/blob/main/src/bastion/core/graph.py)
+**Graph & pathfinding** — [`core/graph.py`](https://github.com/mk12002/permtrail/blob/main/src/permtrail/core/graph.py)
 holds the directed property graph and finds simple paths from subjects to the
 critical terminals (cluster-admin, node, secrets) with a **deterministic,
 cycle-safe** best-first search guided by exact distances. The shortest path is
 always found; a budget limits only alternates. See
 [the graph engine](graph-engine.md).
 
-**Risk** — [`core/risk.py`](https://github.com/mk12002/Bastion/blob/main/src/bastion/core/risk.py)
+**Risk** — [`core/risk.py`](https://github.com/mk12002/permtrail/blob/main/src/permtrail/core/risk.py)
 assigns priority P0–P3 as a documented function of terminal criticality, path
 length, the rule's base priority, and confidence — an isolated misconfiguration
 ranks below the identical one provably on a chain — and computes the saturating
 0–100 posture score.
 
-**Fix plan** — [`core/plan.py`](https://github.com/mk12002/Bastion/blob/main/src/bastion/core/plan.py)
+**Fix plan** — [`core/plan.py`](https://github.com/mk12002/permtrail/blob/main/src/permtrail/core/plan.py)
 picks the bindings that close the most routes, by running the analysis again
 without each candidate.
 
-**Configuration** — [`core/config.py`](https://github.com/mk12002/Bastion/blob/main/src/bastion/core/config.py)
+**Configuration** — [`core/config.py`](https://github.com/mk12002/permtrail/blob/main/src/permtrail/core/config.py)
 validates and applies [suppressions and custom rules](../CONFIGURATION.md).
 
 **Emitters** render the same report to canonical JSON, self-contained HTML

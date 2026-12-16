@@ -3,13 +3,13 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "bastion-k8s"
+name = "permtrail"
 version = "0.1.0"
 description = "Kubernetes RBAC and pod-security attack-path analyzer. Offline, deterministic, explainable."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "Apache-2.0" }
-authors = [{ name = "Bastion contributors" }]
+authors = [{ name = "Permtrail contributors" }]
 keywords = ["kubernetes", "rbac", "security", "static-analysis", "sarif", "attack-path"]
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -40,21 +40,21 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/mk12002/Bastion"
-Repository = "https://github.com/mk12002/Bastion"
-Documentation = "https://github.com/mk12002/Bastion/blob/main/README.md"
-Changelog = "https://github.com/mk12002/Bastion/blob/main/CHANGELOG.md"
-Issues = "https://github.com/mk12002/Bastion/issues"
+Homepage = "https://github.com/mk12002/permtrail"
+Repository = "https://github.com/mk12002/permtrail"
+Documentation = "https://github.com/mk12002/permtrail/blob/main/README.md"
+Changelog = "https://github.com/mk12002/permtrail/blob/main/CHANGELOG.md"
+Issues = "https://github.com/mk12002/permtrail/issues"
 
 [project.scripts]
-bastion = "bastion.cli:main"
+permtrail = "permtrail.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["bastion*"]
+include = ["permtrail*"]
 
 [tool.setuptools.package-data]
-bastion = ["py.typed", "data/*.json"]
+permtrail = ["py.typed", "data/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -85,4 +85,4 @@ ignore_missing_imports = true
 exclude = "tests/fixtures"
 
 [tool.coverage.run]
-source = ["bastion"]
+source = ["permtrail"]

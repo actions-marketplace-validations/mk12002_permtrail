@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from bastion.core.models import (
+from permtrail.core.models import (
     Confidence,
     Evidence,
     Finding,
@@ -19,7 +19,7 @@ from bastion.core.models import (
     Severity,
     TerminalCriticality,
 )
-from bastion.core.risk import (
+from permtrail.core.risk import (
     POSTURE_FORMULA,
     assess_finding,
     base_priority,
@@ -227,11 +227,11 @@ def test_path_priority_bands():
 
 
 def test_every_catalogued_rule_has_a_base_priority():
-    from bastion.rules import catalog
+    from permtrail.rules import catalog
 
     for spec in catalog.ALL_RULES:
         assert spec.id in __import__(
-            "bastion.core.risk", fromlist=["BASE_PRIORITY"]
+            "permtrail.core.risk", fromlist=["BASE_PRIORITY"]
         ).BASE_PRIORITY, f"{spec.id} has no documented base priority"
         assert isinstance(base_priority(spec.id), Priority)
 

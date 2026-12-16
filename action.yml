@@ -1,9 +1,9 @@
-name: "Bastion RBAC attack-path gate"
+name: "Permtrail RBAC attack-path gate"
 description: >-
   Fail a pull request that introduces a new privilege-escalation path to
   cluster-admin, the node, or cluster secrets. Offline and deterministic:
-  Bastion reads manifests only, never a live cluster.
-author: "Bastion contributors"
+  Permtrail reads manifests only, never a live cluster.
+author: "Permtrail contributors"
 branding:
   icon: "shield"
   color: "blue"
@@ -56,7 +56,7 @@ inputs:
     default: ${{ github.token }}
   version:
     description: >-
-      Install this bastion-k8s version from PyPI. Empty installs the code of the
+      Install this permtrail version from PyPI. Empty installs the code of the
       Action itself, at the ref you pinned.
     required: false
     default: ""
@@ -71,20 +71,20 @@ runs:
       with:
         python-version: "3.12"
 
-    - name: Install Bastion
+    - name: Install Permtrail
       shell: bash
       env:
         VERSION: ${{ inputs.version }}
       run: |
-        python -m venv "$RUNNER_TEMP/bastion-venv"
-        bin="$RUNNER_TEMP/bastion-venv/bin"
-        [ -d "$bin" ] || bin="$RUNNER_TEMP/bastion-venv/Scripts"
+        python -m venv "$RUNNER_TEMP/permtrail-venv"
+        bin="$RUNNER_TEMP/permtrail-venv/bin"
+        [ -d "$bin" ] || bin="$RUNNER_TEMP/permtrail-venv/Scripts"
         if [ -n "$VERSION" ]; then
-          "$bin/python" -m pip install --quiet "bastion-k8s==$VERSION"
+          "$bin/python" -m pip install --quiet "permtrail==$VERSION"
         else
           "$bin/python" -m pip install --quiet "$GITHUB_ACTION_PATH"
         fi
-        echo "BASTION=$bin/bastion" >> "$GITHUB_ENV"
+        echo "PERMTRAIL=$bin/permtrail" >> "$GITHUB_ENV"
 
     - name: Check out the base branch
       if: inputs.base-ref != ''
@@ -94,9 +94,9 @@ runs:
         TARGET: ${{ inputs.path }}
       run: |
         git fetch --no-tags --depth=1 origin "refs/heads/$BASE_REF"
-        git worktree add --detach "$RUNNER_TEMP/bastion-base" FETCH_HEAD
+        git worktree add --detach "$RUNNER_TEMP/permtrail-base" FETCH_HEAD
         # A directory this change adds does not exist on the base branch.
-        mkdir -p "$RUNNER_TEMP/bastion-base/$TARGET"
+        mkdir -p "$RUNNER_TEMP/permtrail-base/$TARGET"
 
     - name: Run the gate
       id: gate
@@ -110,35 +110,35 @@ runs:
         FAIL_ON_NEW_PATH: ${{ inputs.fail-on-new-path }}
         SARIF: ${{ inputs.sarif }}
       run: |
-        out="$RUNNER_TEMP/bastion-out"
+        out="$RUNNER_TEMP/permtrail-out"
         mkdir -p "$out"
         if [ -n "$BASE_REF" ]; then
-          BASE="$RUNNER_TEMP/bastion-base/$TARGET"
-          [ -z "$CONFIG" ] || CONFIG="$RUNNER_TEMP/bastion-base/$CONFIG"
+          BASE="$RUNNER_TEMP/permtrail-base/$TARGET"
+          [ -z "$CONFIG" ] || CONFIG="$RUNNER_TEMP/permtrail-base/$CONFIG"
         fi
         config=()
         if [ -n "$CONFIG" ]; then
           if [ -f "$CONFIG" ]; then
             config=(--config "$CONFIG")
           elif [ -n "$BASE_REF" ]; then
-            echo "::warning::The Bastion config is not on $BASE_REF yet, so it is not applied."
+            echo "::warning::The Permtrail config is not on $BASE_REF yet, so it is not applied."
           else
-            echo "::error::Bastion config not found: $CONFIG"; exit 2
+            echo "::error::Permtrail config not found: $CONFIG"; exit 2
           fi
         fi
 
         if [ "$SARIF" = "true" ]; then
-          "$BASTION" scan "$TARGET" "${config[@]}" --format sarif --out "$out" --quiet --fix-plan 0
+          "$PERMTRAIL" scan "$TARGET" "${config[@]}" --format sarif --out "$out" --quiet --fix-plan 0
         fi
 
         code=0
         if [ -n "$BASE" ]; then
           gate=()
           [ "$FAIL_ON_NEW_PATH" != "true" ] || gate=(--fail-on-new-path)
-          "$BASTION" diff "$BASE" "$TARGET" "${config[@]}" "${gate[@]}" --markdown \
+          "$PERMTRAIL" diff "$BASE" "$TARGET" "${config[@]}" "${gate[@]}" --markdown \
             > "$out/summary.md" || code=$?
         else
-          "$BASTION" scan "$TARGET" "${config[@]}" --fail-on "$FAIL_ON" --format markdown --stdout \
+          "$PERMTRAIL" scan "$TARGET" "${config[@]}" --fail-on "$FAIL_ON" --format markdown --stdout \
             > "$out/summary.md" || code=$?
         fi
         cat "$out/summary.md" >> "$GITHUB_STEP_SUMMARY"
@@ -148,8 +148,8 @@ runs:
       if: inputs.sarif == 'true'
       uses: github/codeql-action/upload-sarif@ea9e4e37992a54ee68a9622e985e60c8e8f12d9f # v3.27.9
       with:
-        sarif_file: ${{ runner.temp }}/bastion-out/bastion-report.sarif.json
-        category: bastion
+        sarif_file: ${{ runner.temp }}/permtrail-out/permtrail-report.sarif.json
+        category: permtrail
 
     - name: Comment on the pull request
       if: inputs.comment == 'true' && github.event.pull_request.number
@@ -161,14 +161,14 @@ runs:
       run: |
         # A pull request from a fork gets a read-only token. The gate still holds
         # and the result is in the job summary, so this is not worth a red build.
-        body="$RUNNER_TEMP/bastion-out/summary.md"
-        marker="<!-- bastion -->"
+        body="$RUNNER_TEMP/permtrail-out/summary.md"
+        marker="<!-- permtrail -->"
         printf '\n%s\n' "$marker" >> "$body"
         id="$(gh api --paginate "repos/$REPO/issues/$PR/comments" \
           --jq ".[] | select(.body | contains(\"$marker\")) | .id" | head -n 1)" || id=""
         if [ -n "$id" ]; then
           gh api --method PATCH "repos/$REPO/issues/comments/$id" -F "body=@$body" > /dev/null \
-            || echo "::warning::Could not update the Bastion comment."
+            || echo "::warning::Could not update the Permtrail comment."
         else
           gh pr comment "$PR" --repo "$REPO" --body-file "$body" \
             || echo "::warning::Could not comment on the pull request."

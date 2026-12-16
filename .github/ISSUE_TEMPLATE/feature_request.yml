@@ -26,8 +26,8 @@ body:
   - type: checkboxes
     id: constraints
     attributes:
-      label: Fits Bastion's constraints
-      description: Bastion is offline, deterministic, and never executes input.
+      label: Fits Permtrail's constraints
+      description: Permtrail is offline, deterministic, and never executes input.
       options:
         - label: This can work from files alone, with no cluster or network access
         - label: This does not require executing or shelling out to anything

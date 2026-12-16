@@ -1,6 +1,6 @@
 """Remediation synthesis: the suggested least-privilege replacement.
 
-These pin what Bastion may and may not claim. It narrows what it can *prove* is
+These pin what Permtrail may and may not claim. It narrows what it can *prove* is
 over-broad (a wildcard, an escalation verb, a missing resourceNames) and labels
 the result a suggestion; it never fabricates a complete Role, because manifests
 do not reveal what a workload actually uses.
@@ -8,8 +8,8 @@ do not reveal what a workload actually uses.
 
 from __future__ import annotations
 
-from bastion.parsers.rbac import PolicyRule
-from bastion.rules import remediation
+from permtrail.parsers.rbac import PolicyRule
+from permtrail.rules import remediation
 
 from .conftest import findings_for, report
 

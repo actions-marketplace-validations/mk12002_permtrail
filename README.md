@@ -1,23 +1,23 @@
-# Bastion
+# Permtrail
 
 **A Kubernetes RBAC and pod-security attack-path analyzer. It reads your
 manifests and tells you who can become cluster-admin, and how.**
 
-[![CI](https://github.com/mk12002/Bastion/actions/workflows/ci.yml/badge.svg)](https://github.com/mk12002/Bastion/actions/workflows/ci.yml)
+[![CI](https://github.com/mk12002/permtrail/actions/workflows/ci.yml/badge.svg)](https://github.com/mk12002/permtrail/actions/workflows/ci.yml)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/downloads/)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-green)](LICENSE)
 
-Bastion is **offline**. It reads files — a manifest directory, `helm template`
+Permtrail is **offline**. It reads files — a manifest directory, `helm template`
 output, or a `kubectl get -o yaml` export. It never uses a kubeconfig, never
 calls an API server, and makes no network request at scan time. That is both a
 safety property and the reason its output is deterministic enough to gate a
 merge on.
 
 <p align="center">
-  <img src="docs/images/linter-vs-graph.svg" alt="Left: a per-resource linter reports seven disconnected warnings. Right: Bastion reports one connected path from a CI ServiceAccount to cluster-admin, with every step labeled." width="100%">
+  <img src="docs/images/linter-vs-graph.svg" alt="Left: a per-resource linter reports seven disconnected warnings. Right: Permtrail reports one connected path from a CI ServiceAccount to cluster-admin, with every step labeled." width="100%">
 </p>
 
-<p align="center"><em>Same cluster. A linter sees seven disconnected warnings; Bastion sees the one sentence that matters.</em></p>
+<p align="center"><em>Same cluster. A linter sees seven disconnected warnings; Permtrail sees the one sentence that matters.</em></p>
 
 ---
 
@@ -40,7 +40,7 @@ needs to run test pods. On-call needs to exec into pods. The platform controller
 needs to provision RBAC for new tenants. **No per-resource linter flags any of
 them, and together they are a route from a CI token to the whole cluster.**
 
-Bastion explains each hop, cites a file and a line, and tells you which rule to
+Permtrail explains each hop, cites a file and a line, and tells you which rule to
 delete.
 
 ---
@@ -48,14 +48,14 @@ delete.
 ## Install
 
 ```bash
-pip install bastion-k8s
+pip install permtrail
 ```
 
 From source:
 
 ```bash
-git clone https://github.com/mk12002/Bastion
-cd Bastion
+git clone https://github.com/mk12002/permtrail
+cd permtrail
 pip install -e ".[dev]"
 ```
 
@@ -68,8 +68,8 @@ source.
 With Docker (offline, non-root; mount your manifests read-only):
 
 ```bash
-docker build -t bastion:local .
-docker run --rm -v "$PWD/manifests:/work:ro" bastion:local scan /work --format sarif --stdout
+docker build -t permtrail:local .
+docker run --rm -v "$PWD/manifests:/work:ro" permtrail:local scan /work --format sarif --stdout
 ```
 
 Requires Python 3.11+. One runtime dependency: `ruamel.yaml`, for line numbers.
@@ -78,40 +78,40 @@ Requires Python 3.11+. One runtime dependency: `ruamel.yaml`, for line numbers.
 
 ```bash
 # Scan a manifest tree; writes a self-contained HTML report
-bastion scan ./manifests
+permtrail scan ./manifests
 
 # Every format at once
-bastion scan ./manifests --format all --out ./bastion-report
+permtrail scan ./manifests --format all --out ./permtrail-report
 
 # The question people actually ask
-bastion paths ./manifests --from ci-runner --to cluster-admin
+permtrail paths ./manifests --from ci-runner --to cluster-admin
 
 # Gate a merge
-bastion scan ./manifests --format sarif --fail-on P0
+permtrail scan ./manifests --format sarif --fail-on P0
 
 # Does this pull request create a NEW route to cluster-admin?
-bastion diff ./base-branch ./pull-request --fail-on-new-path
+permtrail diff ./base-branch ./pull-request --fail-on-new-path
 ```
 
-Helm charts must be rendered first — Bastion refuses to guess at unresolved
+Helm charts must be rendered first — Permtrail refuses to guess at unresolved
 templates:
 
 ```bash
-helm template ./chart > /tmp/rendered.yaml && bastion scan /tmp/rendered.yaml
+helm template ./chart > /tmp/rendered.yaml && permtrail scan /tmp/rendered.yaml
 ```
 
-To check a cluster you already run, export it and scan the file. Bastion never
+To check a cluster you already run, export it and scan the file. Permtrail never
 needs the credentials:
 
 ```bash
 kubectl get clusterroles,clusterrolebindings,roles,rolebindings,serviceaccounts,\
 pods,deployments,statefulsets,daemonsets,jobs,cronjobs,services,ingresses,\
 networkpolicies,namespaces -A -o yaml > cluster.yaml
-bastion scan cluster.yaml
+permtrail scan cluster.yaml
 ```
 
 If your repository holds several environments, scan one at a time. When two files
-define the same role differently, Bastion assumes the rules of both and warns you.
+define the same role differently, Permtrail assumes the rules of both and warns you.
 
 ---
 
@@ -119,9 +119,9 @@ define the same role differently, Bastion assumes the rules of both and warns yo
 
 The chain in the diagram above comes from
 [`tests/fixtures/chain/`](tests/fixtures/chain/chain.yaml), a fixture you can
-scan yourself. Here is the real output of `bastion paths` against it:
+scan yourself. Here is the real output of `permtrail paths` against it:
 
-<img src="docs/images/terminal-paths.svg" alt="Terminal output of bastion paths showing the four-step chain with a justification and file:line evidence for every edge" width="100%">
+<img src="docs/images/terminal-paths.svg" alt="Terminal output of permtrail paths showing the four-step chain with a justification and file:line evidence for every edge" width="100%">
 
 Read as prose:
 
@@ -140,10 +140,10 @@ Read as prose:
    may reference any ClusterRole, including `cluster-admin`.
    *Evidence: `chain.yaml:144`, ClusterRoleBinding `controller-manages-rbac`.*
 
-Note what step 4 also says: *"Bastion computed that the subject does not already
+Note what step 4 also says: *"Permtrail computed that the subject does not already
 hold cluster-admin-equivalent permissions and lacks the `bind` verb, so
 Kubernetes' privilege-escalation prevention would refuse this binding - unless
-permissions outside the scanned manifests grant them."* Bastion marks that edge
+permissions outside the scanned manifests grant them."* Permtrail marks that edge
 MEDIUM confidence, and because a chain is only as strong as its weakest link, the
 whole path is MEDIUM. It does not tell you it is certain when it is not — and it
 now states the prevention outcome as a *computed* result, not a guess.
@@ -169,7 +169,7 @@ misconfiguration ranks below an identical misconfiguration that is provably part
 of a chain.**
 
 Take a privileged DaemonSet — `securityContext.privileged: true`, the worst
-pod-security finding there is. Bastion has two fixtures containing a
+pod-security finding there is. Permtrail has two fixtures containing a
 **byte-identical** workload manifest:
 
 | Fixture | Its ServiceAccount | Priority |
@@ -199,10 +199,10 @@ clamped six of nine real charts to 0; see [`docs/CALIBRATION.md`](docs/CALIBRATI
 
 ## Where to start: the fix plan
 
-Forty paths usually have a handful of causes. `bastion fix` finds them:
+Forty paths usually have a handful of causes. `permtrail fix` finds them:
 
 ```
-$ bastion fix tests/fixtures/chain
+$ permtrail fix tests/fixtures/chain
 
 Where to start (3 distinct route(s) to a critical target)
   1. ClusterRoleBinding/controller-manages-rbac  chain.yaml:144
@@ -210,19 +210,19 @@ Where to start (3 distinct route(s) to a critical target)
      without it: 3 route(s) closed, 0 left, posture 89/100
 ```
 
-Each figure is **measured, not estimated**: Bastion runs the whole analysis again
+Each figure is **measured, not estimated**: Permtrail runs the whole analysis again
 without that binding. Counting the paths that mention a binding would overstate
 the result, because a route with a second way round is not closed by removing the
-first. The top steps are also in every `bastion scan` report.
+first. The top steps are also in every `permtrail scan` report.
 
 ---
 
 ## In CI: the diff gate
 
 A live-cluster scanner tells you what is already deployed. By then the change has
-shipped. Bastion compares the base branch against the pull request:
+shipped. Permtrail compares the base branch against the pull request:
 
-<img src="docs/images/terminal-diff.svg" alt="Terminal output of bastion diff showing three newly introduced escalation paths, a posture score drop from 89 to 59, and a failed gate" width="100%">
+<img src="docs/images/terminal-diff.svg" alt="Terminal output of permtrail diff showing three newly introduced escalation paths, a posture score drop from 89 to 59, and a failed gate" width="100%">
 
 ```yaml
 on: pull_request
@@ -234,7 +234,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: mk12002/Bastion@main   # pin a commit SHA, or a tag once released
+      - uses: mk12002/permtrail@main   # pin a commit SHA, or a tag once released
         with:
           path: manifests
           base-ref: ${{ github.base_ref }}
@@ -247,7 +247,7 @@ and explains each one in the job summary and a pull-request comment. Without it:
 ```bash
 git fetch origin "$GITHUB_BASE_REF"
 git worktree add /tmp/base FETCH_HEAD
-bastion diff /tmp/base . --fail-on-new-path
+permtrail diff /tmp/base . --fail-on-new-path
 ```
 
 The same command answers *"what does this chart upgrade do to my cluster?"* -
@@ -260,10 +260,10 @@ tested — a diff that cries wolf is a diff the team switches off.
 Or gate on absolute state:
 
 ```yaml
-- run: bastion scan ./manifests --format sarif --out ./out --fail-on P0
+- run: permtrail scan ./manifests --format sarif --out ./out --fail-on P0
 - uses: github/codeql-action/upload-sarif@v3
   with:
-    sarif_file: ./out/bastion-report.sarif.json
+    sarif_file: ./out/permtrail-report.sarif.json
 ```
 
 More recipes — GitLab, Jenkins, pre-commit, Helm charts, PR comments, and notes
@@ -289,7 +289,7 @@ rules:
 ```
 
 A suppression needs a reason, can expire, stays visible in the report, and does
-not raise the posture score. Bastion never discovers the file by itself, because
+not raise the posture score. Permtrail never discovers the file by itself, because
 a pull request could then silence the finding it introduces. Reference:
 [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md).
 
@@ -298,9 +298,9 @@ a pull request could then silence the finding it introduces. Reference:
 ## Commands
 
 ```
-bastion scan <path>
+permtrail scan <path>
     --format {json,html,sarif,markdown,all}   default: html
-    --out DIR                        default: ./bastion-report
+    --out DIR                        default: ./permtrail-report
     --fail-on {P0,P1,P2,P3}          exit 1 at or above this priority
     --baseline REPORT.json           count only findings new or worse since then
     --fix-plan N                     bindings to suggest, default 3, 0 to skip
@@ -310,13 +310,13 @@ bastion scan <path>
     --no-ignore-system               include them
     --quiet / --stdout / --no-gitignore
 
-bastion paths <path> --from SUBJECT --to {cluster-admin,node,secrets,cloud,any}
-bastion diff <baseline> <candidate> [--fail-on-new-path] [--fail-on-new P0..P3]
+permtrail paths <path> --from SUBJECT --to {cluster-admin,node,secrets,cloud,any}
+permtrail diff <baseline> <candidate> [--fail-on-new-path] [--fail-on-new P0..P3]
                                     [--json | --markdown]
-bastion fix <path> [--steps N] [--json]
-bastion graph <path> --format {json,dot,bloodhound}
-bastion rules list [--json]
-bastion version
+permtrail fix <path> [--steps N] [--json]
+permtrail graph <path> --format {json,dot,bloodhound}
+permtrail rules list [--json]
+permtrail version
 ```
 
 `scan`, `diff` and `rules` take `--config FILE`. Every command that reads manifests
@@ -325,7 +325,7 @@ so a wrong path cannot pass as a clean result.
 
 Exit codes: `0` clean, `1` gate tripped, `2` usage or configuration error.
 
-`bastion graph --format bloodhound` writes
+`permtrail graph --format bloodhound` writes
 [OpenGraph](https://bloodhound.specterops.io/opengraph/overview) JSON for
 BloodHound CE.
 
@@ -336,7 +336,7 @@ BloodHound CE.
 
 ## The rule set
 
-Run `bastion rules list` for the full catalog, each entry with a **false-positive
+Run `permtrail rules list` for the full catalog, each entry with a **false-positive
 note** — a tool that never tells you when it might be wrong trains you to ignore
 it.
 
@@ -361,7 +361,7 @@ it.
 | E15 | `update`/`patch namespaces` → remove the pod-security label | MEDIUM |
 | E16 | Create a Tekton, Argo or Flux resource → act as its controller | HIGH |
 
-Bastion ships the rules of the **31 roles Kubernetes creates by itself**, so a
+Permtrail ships the rules of the **31 roles Kubernetes creates by itself**, so a
 binding to `cluster-admin`, `admin` or `edit` is understood although no manifest
 defines them. It also knows the **groups the API server assigns implicitly**: a
 role granted to `system:serviceaccounts:app` reaches every account in `app`.
@@ -387,9 +387,9 @@ Read these before you rely on a clean scan. They are in the report too, and in
 [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md).
 
 1. **Manifests are not a cluster.** RBAC that exists in your cluster but not in
-   the files you scanned is invisible to Bastion. If you scan one directory of a
+   the files you scanned is invisible to Permtrail. If you scan one directory of a
    repository, bindings defined elsewhere do not exist as far as it is concerned.
-2. **Admission enforcement is assumed absent unless it is in the input.** Bastion
+2. **Admission enforcement is assumed absent unless it is in the input.** Permtrail
    parses `pod-security.kubernetes.io/enforce` labels, Kyverno policies (mode and
    target) and Gatekeeper Constraints, and silences E2 only where they *provably*
    block both privileged pods and `hostPath` mounts. Audit mode, or blocking only
@@ -399,21 +399,21 @@ Read these before you rely on a clean scan. They are in the report too, and in
    direction (E2 keeps firing). Rule E2's MEDIUM confidence exists for exactly
    this reason, the assumption is printed in every report, and the scope limits
    are logged in [`docs/ROADMAP.md`](docs/ROADMAP.md).
-3. **Built-in roles are the upstream defaults.** Bastion uses the rules shipped
+3. **Built-in roles are the upstream defaults.** Permtrail uses the rules shipped
    with Kubernetes 1.36. If your manifests define a role with the same name, yours
    wins; if someone edited `edit` by hand in the cluster, only an export shows it.
    Aggregated ClusterRoles are resolved from the provided manifests.
-4. **Paths are permission-derived possibility, not observed activity.** Bastion
+4. **Paths are permission-derived possibility, not observed activity.** Permtrail
    reports the path. It never walks it, and it contains no code that could.
 5. **Conjunctions are approximated.** Some escalations need two permissions at
-   once (E11 needs create *and* approve; E14 needs a PV *and* a pod). Bastion's
+   once (E11 needs create *and* approve; E14 needs a PV *and* a pod). Permtrail's
    graph is an ordinary digraph, so it collapses these into one edge whose
    justification names both preconditions and whose confidence reflects whether
    both were found. A hypergraph would model it exactly; this does not.
 6. **A clean scan is evidence, not proof.**
 7. **Real-chart paths are short and often inherent.** Calibrated against 9 real
    public Helm charts (374 manifests), most paths are 1–2 hops, and many are
-   admission controllers that legitimately need the permission. Bastion names and
+   admission controllers that legitimately need the permission. Permtrail names and
    explains the route; whether to act is your call. See
    [`docs/CALIBRATION.md`](docs/CALIBRATION.md).
 
@@ -421,8 +421,8 @@ Read these before you rely on a clean scan. They are in the report too, and in
    read Argo CD project restrictions, and C1 does not know what a cloud role may
    do.
 
-Bastion belongs *upstream* of admission control, not instead of it. Kyverno and
-Gatekeeper stop a deployment; Bastion is a report that helps you review one.
+Permtrail belongs *upstream* of admission control, not instead of it. Kyverno and
+Gatekeeper stop a deployment; Permtrail is a report that helps you review one.
 
 ---
 
@@ -430,7 +430,7 @@ Gatekeeper stop a deployment; Bastion is a report that helps you review one.
 
 | | Offline / pre-merge | Attack paths | Cross-linkage | Per-edge justification |
 |---|---|---|---|---|
-| **Bastion** | yes | yes | yes | yes |
+| **Permtrail** | yes | yes | yes | yes |
 | kubesplaining | yes (cluster snapshot; live too) | yes | partial | yes |
 | kube-chainsaw | yes (live too) | chains | partial | rule descriptions |
 | KubeHound | no (live cluster) | yes, 26 edge types | partial | via Gremlin queries |
@@ -440,23 +440,23 @@ Gatekeeper stop a deployment; Bastion is a report that helps you review one.
 | Trivy / Checkov / kube-score | yes | no | no | n/a |
 
 [kubesplaining](https://github.com/0hardik1/kubesplaining) is the closest
-alternative: more rules, live collection and EKS support. Bastion's differences
+alternative: more rules, live collection and EKS support. Permtrail's differences
 are the merge-time diff on plain manifests, the measured fix plan, and output
-that is byte-identical between runs. KubeHound sees runtime truth Bastion can only
+that is byte-identical between runs. KubeHound sees runtime truth Permtrail can only
 infer, and its container-escape taxonomy is deeper. rbac-police's policies are
-full Rego; Bastion's custom rules only match permissions. rbac-tool generates least-privilege Roles; Bastion only tells you
+full Rego; Permtrail's custom rules only match permissions. rbac-tool generates least-privilege Roles; Permtrail only tells you
 which rule to delete. Full honest write-up, including which of their ideas were
 adopted here: [`docs/PRIOR_ART.md`](docs/PRIOR_ART.md).
 
 **Measured head-to-head.** Run on nine real public Helm charts, kube-score
 produced 408 findings and **zero** about RBAC or escalation paths — it lints pods
-one at a time. Bastion found 72 escalation paths on the same input, including
+one at a time. Permtrail found 72 escalation paths on the same input, including
 `argo-cd/argocd-application-controller → cluster-admin` and
 `cert-manager/cert-manager-cainjector → cluster-admin`. Full method and numbers:
 [`docs/COMPARISON.md`](docs/COMPARISON.md).
 
 <p align="center">
-  <img src="docs/images/three-facts.svg" alt="9 real Helm charts scanned. 0 RBAC findings from a popular linter. 72 escalation paths found by Bastion." width="90%">
+  <img src="docs/images/three-facts.svg" alt="9 real Helm charts scanned. 0 RBAC findings from a popular linter. 72 escalation paths found by Permtrail." width="90%">
 </p>
 
 ---
@@ -514,7 +514,7 @@ Two design decisions worth knowing:
 
 - **The graph is in-house, on the standard library.** No third-party graph
   library guarantees stable iteration order across versions, and unstable path
-  ordering breaks CI diffs and erodes trust. Bastion sorts nodes and edges by an
+  ordering breaks CI diffs and erodes trust. Permtrail sorts nodes and edges by an
   explicit composite key *before every expansion*.
 - **The shortest path is always found.** A backward pass labels every node with its
   exact distance to each target, and the forward search follows those labels. A
@@ -536,7 +536,7 @@ misconfigured *declarative manifests*, never exploit tooling, enforced by
 ```bash
 pip install -e ".[dev]"
 pytest
-ruff check . && mypy src/bastion
+ruff check . && mypy src/permtrail
 python tools/generate_docs_assets.py     # after changing report rendering
 ```
 
@@ -551,7 +551,7 @@ stay silent. It is tool-neutral: point any analyser at it.
 
 ## Security
 
-Bastion reads untrusted input, so its own hardening is part of the job. Each
+Permtrail reads untrusted input, so its own hardening is part of the job. Each
 guarantee below is enforced by a test in
 [`tests/test_hardening.py`](tests/test_hardening.py), run in CI on every commit:
 
@@ -583,9 +583,9 @@ project on an unverified finding.
 
 | | |
 |---|---|
-| [`docs/VISION.md`](docs/VISION.md) | What Bastion is, who it is for, and explicitly what it is not |
+| [`docs/VISION.md`](docs/VISION.md) | What Permtrail is, who it is for, and explicitly what it is not |
 | [`docs/PRIOR_ART.md`](docs/PRIOR_ART.md) | Honest comparison with existing tools, and which of their ideas were adopted |
-| [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) | Bastion's threat model for itself, and how each guarantee is enforced |
+| [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) | Permtrail's threat model for itself, and how each guarantee is enforced |
 | [`SECURITY.md`](SECURITY.md) | Vulnerability reporting policy and the hardening guarantees |
 | [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md) | Suppressions, custom rules and baselines |
 | [`docs/CI_RECIPES.md`](docs/CI_RECIPES.md) | Gate recipes for GitHub, GitLab, Jenkins, pre-commit |
@@ -601,7 +601,7 @@ project on an unverified finding.
 A rendered documentation site (MkDocs Material) is configured in
 [`mkdocs.yml`](mkdocs.yml) and publishes to GitHub Pages via the `docs` workflow.
 
-## Citing Bastion
+## Citing Permtrail
 
 Metadata for citation lives in [`CITATION.cff`](CITATION.cff) — GitHub renders a
 **Cite this repository** button from it. Each tagged release is archived on
@@ -609,12 +609,12 @@ Zenodo and issued a DOI; the process (and where the DOI badge goes) is in
 [`RELEASING.md`](RELEASING.md).
 
 ```
-Kumar, M. Bastion: a Kubernetes RBAC and pod-security attack-path analyzer.
-https://github.com/mk12002/Bastion
+Kumar, M. Permtrail: a Kubernetes RBAC and pod-security attack-path analyzer.
+https://github.com/mk12002/permtrail
 ```
 
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE).
 
-Bastion reports escalation paths. It never walks them.
+Permtrail reports escalation paths. It never walks them.

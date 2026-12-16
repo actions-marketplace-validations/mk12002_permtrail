@@ -1,6 +1,6 @@
 # Roadmap and known limitations
 
-This is the honest ledger. It records what Bastion does *not* yet do, where its
+This is the honest ledger. It records what Permtrail does *not* yet do, where its
 model is an approximation, and what is a deliberate boundary rather than a
 missing feature. A security tool that hides its blind spots is worse than one
 that names them, because a reader who knows the edges can compensate; a reader
@@ -9,7 +9,7 @@ who trusts a silent gap cannot.
 Entries are grouped: **deliberate boundaries** (will not change), **model
 approximations** (correct-but-partial, documented in the affected rule's
 false-positive note), and **planned work** (not built yet). The
-[non-goals in VISION.md](VISION.md) bound the whole thing — Bastion is a
+[non-goals in VISION.md](VISION.md) bound the whole thing — Permtrail is a
 review-time, files-only, explainable analyzer, and nothing here changes that.
 
 ---
@@ -17,7 +17,7 @@ review-time, files-only, explainable analyzer, and nothing here changes that.
 ## Recently closed
 
 Kept short, so the ledger stays about what remains. See
-[CHANGELOG.md](https://github.com/mk12002/Bastion/blob/main/CHANGELOG.md) for detail.
+[CHANGELOG.md](https://github.com/mk12002/permtrail/blob/main/CHANGELOG.md) for detail.
 
 - **Built-in roles, implicit groups and undeclared accounts are resolved.** A binding
   to `cluster-admin` or `edit` used to lead nowhere unless a manifest defined the
@@ -28,7 +28,7 @@ Kept short, so the ledger stays about what remains. See
 - **Path search keeps its guarantee at scale.** The shortest route is always found;
   a budget limits only alternates.
 - **Admission detection now parses policy mode, target, and scope.** Rule E2 is
-  silenced only by an admission policy Bastion can *prove* blocks a privileged
+  silenced only by an admission policy Permtrail can *prove* blocks a privileged
   pod and a `hostPath` mount — Kyverno policies in `Enforce` mode, Gatekeeper
   Constraints in `deny` mode, or a `pod-security.kubernetes.io/enforce` label.
   Audit-mode and unrelated policies no longer create a false negative, and a
@@ -37,9 +37,9 @@ Kept short, so the ledger stays about what remains. See
 - **Remediation synthesis.** Every escalation finding now carries a labelled
   least-privilege *suggestion* — a narrowed rule for a wildcard or an
   un-`resourceNames`'d read, a removal for an RBAC write — in
-  `bastion/rules/remediation.py`. (`tests/test_remediation.py`.)
+  `permtrail/rules/remediation.py`. (`tests/test_remediation.py`.)
 - **E6/E7 privilege-escalation prevention is now a computed result, not a pure
-  hedge**, for the case Bastion can decide soundly: it computes whether the
+  hedge**, for the case Permtrail can decide soundly: it computes whether the
   subject already holds cluster-admin-equivalent permissions and states the
   prevention outcome accordingly. (`tests/test_escalation.py`.)
 - **Calibration re-run (2026-08) and the checkov head-to-head completed** on the
@@ -47,7 +47,7 @@ Kept short, so the ledger stays about what remains. See
 - **Property-based matcher tests.** The RBAC matcher's invariants — above all the
   cluster-scope chokepoint — are now checked across thousands of generated
   inputs. (`tests/test_rbac_matcher_properties.py`.)
-- **Packaging.** PyPI-ready (`bastion-k8s`), a non-root `Dockerfile`, a reusable
+- **Packaging.** PyPI-ready (`permtrail`), a non-root `Dockerfile`, a reusable
   GitHub Action (`action.yml`), a `.pre-commit-config.yaml`, and a
   trusted-publishing release workflow.
 
@@ -57,18 +57,18 @@ Kept short, so the ledger stays about what remains. See
 
 ### No git-native diff (no subprocess)
 
-`bastion diff` compares two manifest *trees* you have already checked out; it
+`permtrail diff` compares two manifest *trees* you have already checked out; it
 does not shell out to `git` to fetch a base revision itself. This is not an
-oversight. Bastion's headline safety property is *no code execution on input*,
+oversight. Permtrail's headline safety property is *no code execution on input*,
 enforced by an AST check (`tests/test_hardening.py`) that fails the build if the
 package references `subprocess`, `os.system`, `eval`, `exec`, or `compile`.
 Spawning `git` would breach exactly that guarantee. The supported pattern is to
 let the CI system do the checkout (it already has the credentials and the
-sandbox for it) and hand Bastion two directories:
+sandbox for it) and hand Permtrail two directories:
 
 ```bash
 git fetch origin "$GITHUB_BASE_REF" && git worktree add /tmp/base FETCH_HEAD
-bastion diff /tmp/base . --fail-on-new-path
+permtrail diff /tmp/base . --fail-on-new-path
 ```
 
 The recipes in [CI_RECIPES.md](CI_RECIPES.md) do exactly this for GitHub, GitLab
@@ -76,7 +76,7 @@ and Jenkins.
 
 ### No live-cluster mode, no remediation *application*
 
-Bastion reads files and writes reports. It never contacts a cluster and never
+Permtrail reads files and writes reports. It never contacts a cluster and never
 mutates one. Remediation *synthesis* (below) is on the roadmap; remediation
 *application* is not, and belongs to a GitOps pipeline that a human reviews.
 
@@ -85,7 +85,7 @@ mutates one. Remediation *synthesis* (below) is on the roadmap; remediation
 ## Model approximations (correct, but partial)
 
 Each of these is stated in the affected rule's false-positive note, printed by
-`bastion rules list` and embedded in every report — so a reader meets the caveat
+`permtrail rules list` and embedded in every report — so a reader meets the caveat
 at the finding, not only here.
 
 ### Admission-policy scope: one dimension remains unresolved
@@ -102,9 +102,9 @@ vs unrelated), and most of *scope* well. What remains:
 - A native `ValidatingAdmissionPolicy` (CEL) plus its `Deny` binding is **not**
   evaluated — the CEL expression is not interpreted — so a cluster relying
   solely on VAP for pod security will still see E2 fire. Again the safe
-  direction (Bastion reports the risk rather than hiding it).
+  direction (Permtrail reports the risk rather than hiding it).
 - A `ValidatingWebhookConfiguration` points at an external service whose logic
-  Bastion cannot read, and a `PodSecurityPolicy`'s real effect depends on the
+  Permtrail cannot read, and a `PodSecurityPolicy`'s real effect depends on the
   admission plugin and RBAC. Both are recorded but treated as non-enforcing.
 
 ### Conjunctive escalations are single edges, not hyperedges
@@ -123,7 +123,7 @@ when only one half of the pair is present in the input.
 For E6 (binding creation) and E7 (role modification), the Kubernetes API server
 refuses to grant permissions the subject does not already hold unless the
 subject also has the `bind` verb (for bindings) or the `escalate` verb (for
-roles). Bastion tracks the two separately. Bastion now **computes** the part it can
+roles). Permtrail tracks the two separately. Permtrail now **computes** the part it can
 decide soundly: whether the subject already holds cluster-admin-equivalent
 permissions (`*`/`*`/`*`) in the scanned manifests. For a binding that reaches
 cluster-admin those *are* the permissions at stake, so the prevention outcome is
@@ -132,7 +132,7 @@ partial is the **general rule-by-rule delta** against an arbitrary non-admin
 target role (does the subject already hold each specific permission the role
 grants?). That is deferred deliberately: an incomplete delta could *suppress* a
 real finding, and a false negative is the worst outcome. Until it is exact,
-Bastion flags the risk at MEDIUM rather than deciding it wrongly.
+Permtrail flags the risk at MEDIUM rather than deciding it wrongly.
 
 ### Secret-read token takeover is weaker on modern clusters
 
@@ -152,7 +152,7 @@ pre-1.24. Noted in E4's false-positive note.
 ### Remediation synthesis — first cut shipped; the complete-Role case remains
 
 Every escalation finding now carries a labelled least-privilege *suggestion*
-(`bastion/rules/remediation.py`): a narrowed rule for a wildcard or an
+(`permtrail/rules/remediation.py`): a narrowed rule for a wildcard or an
 un-`resourceNames`'d read, a removal for an RBAC write. What it does **not** yet
 do is emit the *complete minimal Role* that keeps the workload working — that
 needs the workload's real usage, which the manifests only partially reveal, so it
@@ -164,7 +164,7 @@ is a live-data problem outside the offline boundary.
 
 [Custom rules](CONFIGURATION.md) match permissions and report findings. They cannot
 add an edge to the graph, so an organisation's own operator cannot yet be taught
-to Bastion the way E16 knows Tekton and Argo CD.
+to Permtrail the way E16 knows Tekton and Argo CD.
 
 ### Deeper cloud and GitOps context
 
@@ -185,7 +185,7 @@ The code is linted but not uniformly formatted, so CI does not check formatting.
 
 The cluster-admin case is computed (see the approximation note above). The
 remaining work is the general rule-by-rule delta: resolve the subject's current
-effective permissions and diff them against an arbitrary target role, so Bastion
+effective permissions and diff them against an arbitrary target role, so Permtrail
 can decide prevention for a binding to a *non-admin* role too. It must be exact
 before it ships, because a wrong delta suppresses a real finding.
 

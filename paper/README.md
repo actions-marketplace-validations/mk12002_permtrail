@@ -1,21 +1,21 @@
-# Paper: Bastion
+# Paper: Permtrail
 
-A draft research manuscript, *"Bastion: Offline Attack-Path Analysis of Kubernetes
+A draft research manuscript, *"Permtrail: Offline Attack-Path Analysis of Kubernetes
 RBAC and Pod Security."* It is written for a security/software-engineering
 audience (arXiv **cs.CR** or **cs.SE**), not as a re-post of a blog — it states a
 threat model, a method, and a reproducible evaluation with real numbers.
 
-- **Manuscript:** [`bastion.md`](bastion.md) (Pandoc-flavoured Markdown with a
+- **Manuscript:** [`permtrail.md`](permtrail.md) (Pandoc-flavoured Markdown with a
   YAML front-matter header).
 
 ## Build a PDF
 
 ```bash
 # Markdown → PDF via Pandoc + a LaTeX engine
-pandoc paper/bastion.md -o bastion.pdf --pdf-engine=xelatex -V geometry:margin=1in
+pandoc paper/permtrail.md -o permtrail.pdf --pdf-engine=xelatex -V geometry:margin=1in
 
 # Or Markdown → LaTeX (to polish into an arXiv submission)
-pandoc paper/bastion.md -o bastion.tex --standalone
+pandoc paper/permtrail.md -o permtrail.tex --standalone
 ```
 
 ## Before submitting to arXiv

@@ -12,16 +12,16 @@ import textwrap
 import pytest
 from ruamel.yaml import YAML
 
-from bastion.core import engine
-from bastion.parsers import loader
-from bastion.parsers.network import (
+from permtrail.core import engine
+from permtrail.parsers import loader
+from permtrail.parsers.network import (
     detect_admission_enforcement,
     parse_network_policies,
     policy_coverage,
 )
-from bastion.parsers.rbac import LabelSelector, build_rbac_index
-from bastion.parsers.workloads import parse_workloads
-from bastion.rules.context import AnalysisOptions
+from permtrail.parsers.rbac import LabelSelector, build_rbac_index
+from permtrail.parsers.workloads import parse_workloads
+from permtrail.rules.context import AnalysisOptions
 
 
 def docs(text: str) -> list[loader.LoadedDocument]:

@@ -1,9 +1,9 @@
 # The rule families
 
-Bastion's rules turn parsed facts into graph edges and findings. There are six
+Permtrail's rules turn parsed facts into graph edges and findings. There are six
 families, plus [your own rules](../CONFIGURATION.md); the full catalog (with false-positive notes) is one source of truth in
-[`rules/catalog.py`](https://github.com/mk12002/Bastion/blob/main/src/bastion/rules/catalog.py)
-and is printed by `bastion rules list`.
+[`rules/catalog.py`](https://github.com/mk12002/permtrail/blob/main/src/permtrail/rules/catalog.py)
+and is printed by `permtrail rules list`.
 
 ## Escalation — E1–E16 (the graph edges)
 
@@ -69,7 +69,7 @@ A pod-security finding (P-family) whose workload's ServiceAccount lies on an
 escalation path (E-family) is **promoted one priority level**. Hardening findings
 such as missing limits are never promoted to P0. The families are
 not separate checklists — they are edges in the same graph, which is what lets
-Bastion rank a misconfiguration that is provably part of a chain above the
+Permtrail rank a misconfiguration that is provably part of a chain above the
 identical one that is not.
 
 See the [OWASP Kubernetes Top Ten mapping](../OWASP_KUBERNETES_MAPPING.md) for how

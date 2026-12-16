@@ -13,8 +13,8 @@ from __future__ import annotations
 
 import pathlib
 
-from bastion.core import engine
-from bastion.rules.context import AnalysisOptions
+from permtrail.core import engine
+from permtrail.rules.context import AnalysisOptions
 
 HERE = pathlib.Path(__file__).parent
 

@@ -1,6 +1,6 @@
 name: codeql
 
-# GitHub's static security analysis, on top of Bastion's own AST hardening tests.
+# GitHub's static security analysis, on top of Permtrail's own AST hardening tests.
 on:
   push:
     branches: [main]

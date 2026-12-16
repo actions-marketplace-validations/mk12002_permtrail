@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Answer the question people actually ask: "who can reach cluster secrets?"
 
-This is the programmatic form of ``bastion paths``. It scans, then filters the
+This is the programmatic form of ``permtrail paths``. It scans, then filters the
 escalation paths to a chosen terminal and prints them shortest-first.
 
 Run:
@@ -12,8 +12,8 @@ from __future__ import annotations
 
 import pathlib
 
-from bastion.core import engine
-from bastion.rules.context import AnalysisOptions
+from permtrail.core import engine
+from permtrail.rules.context import AnalysisOptions
 
 HERE = pathlib.Path(__file__).parent
 

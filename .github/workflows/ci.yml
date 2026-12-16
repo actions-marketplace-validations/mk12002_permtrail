@@ -44,10 +44,10 @@ jobs:
         run: ruff check .
 
       - name: Type check
-        run: mypy src/bastion
+        run: mypy src/permtrail
 
       - name: Test
-        run: pytest --cov=bastion --cov-branch --cov-fail-under=95 --cov-report=term-missing --cov-report=xml
+        run: pytest --cov=permtrail --cov-branch --cov-fail-under=95 --cov-report=term-missing --cov-report=xml
 
       - name: Upload coverage
         if: matrix.python == '3.12' && matrix.os == 'ubuntu-latest'
@@ -58,7 +58,7 @@ jobs:
           retention-days: 7
 
   dogfood:
-    name: dogfood (bastion scans its own fixtures)
+    name: dogfood (permtrail scans its own fixtures)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -73,7 +73,7 @@ jobs:
       - name: Escalation fixture must trip --fail-on P0
         run: |
           set +e
-          bastion scan tests/fixtures/escalation --format json --out ./out --fail-on P0
+          permtrail scan tests/fixtures/escalation --format json --out ./out --fail-on P0
           code=$?
           set -e
           test "$code" -eq 1 || { echo "expected exit 1, got $code"; exit 1; }
@@ -81,24 +81,24 @@ jobs:
       # The hardened fixture is least-privilege by construction. If it starts
       # producing findings, a rule has become too broad.
       - name: Hardened fixture must pass the strictest gate
-        run: bastion scan tests/fixtures/hardened --format json --out ./out --fail-on P3
+        run: permtrail scan tests/fixtures/hardened --format json --out ./out --fail-on P3
 
       # Adding the final RBAC grant introduces new routes to cluster-admin.
       - name: Diff gate must catch a newly introduced path
         run: |
           set +e
-          bastion diff tests/fixtures/diff/before tests/fixtures/diff/after --fail-on-new-path
+          permtrail diff tests/fixtures/diff/before tests/fixtures/diff/after --fail-on-new-path
           code=$?
           set -e
           test "$code" -eq 1 || { echo "expected exit 1, got $code"; exit 1; }
 
       # ... and must stay quiet when nothing changed.
       - name: Diff gate must not fire on an unchanged tree
-        run: bastion diff tests/fixtures/chain tests/fixtures/chain --fail-on-new-path
+        run: permtrail diff tests/fixtures/chain tests/fixtures/chain --fail-on-new-path
 
       - name: The focused path query returns the known chain
         run: |
-          bastion paths tests/fixtures/chain --from app/ci-runner --to cluster-admin \
+          permtrail paths tests/fixtures/chain --from app/ci-runner --to cluster-admin \
             | tee /tmp/paths.txt
           grep -q "4 step(s)" /tmp/paths.txt
           for edge in CAN_CREATE CAN_EXEC RUNS_AS CAN_BIND; do
@@ -107,14 +107,14 @@ jobs:
 
       - name: All three formats are produced and agree
         run: |
-          bastion scan tests/fixtures/chain --format all --out ./report
-          test -f ./report/bastion-report.json
-          test -f ./report/bastion-report.html
-          test -f ./report/bastion-report.sarif.json
+          permtrail scan tests/fixtures/chain --format all --out ./report
+          test -f ./report/permtrail-report.json
+          test -f ./report/permtrail-report.html
+          test -f ./report/permtrail-report.sarif.json
           python - <<'PY'
           import json, pathlib
-          j = json.loads(pathlib.Path("report/bastion-report.json").read_text())
-          s = json.loads(pathlib.Path("report/bastion-report.sarif.json").read_text())
+          j = json.loads(pathlib.Path("report/permtrail-report.json").read_text())
+          s = json.loads(pathlib.Path("report/permtrail-report.sarif.json").read_text())
           assert j["summary"]["findingCount"] == len(s["runs"][0]["results"]), "formats disagree"
           assert s["version"] == "2.1.0"
           print(f"OK: {j['summary']['findingCount']} findings, "
@@ -124,12 +124,12 @@ jobs:
 
       - name: Output is byte-identical across two runs
         run: |
-          bastion scan tests/fixtures/chain --format json --out ./run1
-          bastion scan tests/fixtures/chain --format json --out ./run2
+          permtrail scan tests/fixtures/chain --format json --out ./run1
+          permtrail scan tests/fixtures/chain --format json --out ./run2
           python - <<'PY'
           import json, pathlib
-          a = json.loads(pathlib.Path("run1/bastion-report.json").read_text())
-          b = json.loads(pathlib.Path("run2/bastion-report.json").read_text())
+          a = json.loads(pathlib.Path("run1/permtrail-report.json").read_text())
+          b = json.loads(pathlib.Path("run2/permtrail-report.json").read_text())
           # The scan timestamp is the single permitted difference.
           a["scan"]["timestamp"] = b["scan"]["timestamp"] = "-"
           assert json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True), \
@@ -138,7 +138,7 @@ jobs:
           PY
 
       - name: The rule catalog prints
-        run: bastion rules list --json | python -c "import json,sys; print(len(json.load(sys.stdin)), 'rules')"
+        run: permtrail rules list --json | python -c "import json,sys; print(len(json.load(sys.stdin)), 'rules')"
 
   action:
     name: the GitHub Action gates this repository
@@ -183,14 +183,14 @@ jobs:
 
           class Blocked(socket.socket):
               def __init__(self, *a, **k):
-                  raise OSError("network access is not permitted during a Bastion scan")
+                  raise OSError("network access is not permitted during a Permtrail scan")
 
           socket.socket = Blocked
           socket.create_connection = lambda *a, **k: (_ for _ in ()).throw(
-              OSError("network access is not permitted during a Bastion scan")
+              OSError("network access is not permitted during a Permtrail scan")
           )
 
-          from bastion.cli import main
+          from permtrail.cli import main
           code = main(["scan", "tests/fixtures/chain", "--format", "json", "--out", "./offline"])
           print("exit code:", code)
           sys.exit(0 if code == 0 else 1)

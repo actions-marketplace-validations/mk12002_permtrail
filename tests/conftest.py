@@ -13,9 +13,9 @@ from pathlib import Path
 
 import pytest
 
-from bastion.core import engine
-from bastion.core.models import Edge, Finding, Report
-from bastion.rules.context import AnalysisOptions
+from permtrail.core import engine
+from permtrail.core.models import Edge, Finding, Report
+from permtrail.rules.context import AnalysisOptions
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

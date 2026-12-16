@@ -13,7 +13,7 @@ The inert-fixture law, enforced by `tests/test_inertness.py`:
   that can never be registered (RFC 2606).
 - Secrets carry no `data` or `stringData` at all.
 
-Bastion reports escalation paths. It never walks them, and neither do its fixtures.
+Permtrail reports escalation paths. It never walks them, and neither do its fixtures.
 
 | Directory | Purpose |
 |---|---|
@@ -21,7 +21,7 @@ Bastion reports escalation paths. It never walks them, and neither do its fixtur
 | `chain/` | The four-hop, four-edge-type chain used as the README worked example |
 | `rules/e2 … e9/` | One minimal fixture per namespaced escalation rule |
 | `rules/e10-e14/` | The cluster-scoped primitives: kubelet proxy, CSR approval, admission webhooks, provider auth ConfigMap, PersistentVolume creation |
-| `scope/` | A RoleBinding naming a wildcard ClusterRole. Bastion must report the namespaced escalations and **none** of the cluster-scoped ones |
+| `scope/` | A RoleBinding naming a wildcard ClusterRole. Permtrail must report the namespaced escalations and **none** of the cluster-scoped ones |
 | `podsec/` | P1–P8, one workload per failure mode |
 | `crosslink/on-path`, `crosslink/off-path` | Identical privileged pod, with and without a path |
 | `diff/before`, `diff/after` | The same tree with one grant added; the diff must report the newly introduced routes |

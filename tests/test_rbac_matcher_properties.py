@@ -1,5 +1,5 @@
 """Property-based tests for the RBAC matcher — the single most correctness-
-critical function in Bastion.
+critical function in Permtrail.
 
 Example-based tests (``test_rbac_parser.py``) prove the matcher gets specific
 cases right. These prove *invariants* hold across thousands of generated inputs,
@@ -18,7 +18,7 @@ hypothesis = pytest.importorskip("hypothesis")
 from hypothesis import given, settings  # noqa: E402
 from hypothesis import strategies as st  # noqa: E402
 
-from bastion.parsers.rbac import (  # noqa: E402
+from permtrail.parsers.rbac import (  # noqa: E402
     CLUSTER_SCOPED_RESOURCES,
     CORE_GROUP,
     WILDCARD,
@@ -135,7 +135,7 @@ def test_the_triple_wildcard_matches_everything(verb, resource, group):
 )
 def test_a_bare_resource_does_not_match_its_subresource(verb, group):
     """`pods` and `pods/exec` are distinct resources; a bare-`pods` rule must not
-    silently grant exec, or Bastion invents an exec-based path."""
+    silently grant exec, or Permtrail invents an exec-based path."""
     rule = PolicyRule(api_groups=(WILDCARD,), resources=("pods",), verbs=(WILDCARD,))
     assert rule.matches(verb, "pods", group) is True
     assert rule.matches(verb, "pods/exec", group) is False

@@ -12,10 +12,10 @@ import json
 
 import pytest
 
-from bastion.cli import EXIT_GATE, EXIT_OK, EXIT_USAGE, main
-from bastion.core import diff, engine
-from bastion.core.models import Priority
-from bastion.rules.context import AnalysisOptions
+from permtrail.cli import EXIT_GATE, EXIT_OK, EXIT_USAGE, main
+from permtrail.core import diff, engine
+from permtrail.core.models import Priority
+from permtrail.rules.context import AnalysisOptions
 
 from .conftest import FIXED_TIMESTAMP, FIXTURES, fixture, report
 
@@ -153,7 +153,7 @@ def test_diff_is_deterministic(regression):
 
 def test_diff_json_shape(regression):
     document = regression.to_dict()
-    assert document["schema"] == "bastion-diff/1"
+    assert document["schema"] == "permtrail-diff/1"
     summary = document["summary"]
     assert summary["introducedCriticalPathCount"] > 0
     assert summary["postureScoreDelta"] == regression.score_delta
@@ -179,7 +179,7 @@ def test_cli_diff_prints_the_introduced_paths():
 def test_cli_diff_json():
     code, out, _ = run("diff", arg("diff/before"), arg("diff/after"), "--json")
     assert code == EXIT_OK
-    assert json.loads(out)["schema"] == "bastion-diff/1"
+    assert json.loads(out)["schema"] == "permtrail-diff/1"
 
 
 def test_cli_diff_gate_on_new_path():

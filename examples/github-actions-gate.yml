@@ -2,7 +2,7 @@
 # a new privilege-escalation path. Copy it into .github/workflows/ in your repo.
 #
 # It compares the pull request with its base branch and fails only on NEW paths,
-# so an existing backlog does not block every merge. Bastion reads plain
+# so an existing backlog does not block every merge. Permtrail reads plain
 # manifests; for Helm charts see "With a Helm chart" in docs/CI_RECIPES.md.
 name: rbac-gate
 on: pull_request
@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: mk12002/Bastion@main   # pin a commit SHA, or a tag once released
+      - uses: mk12002/permtrail@main   # pin a commit SHA, or a tag once released
         with:
           path: .
           base-ref: ${{ github.base_ref }}

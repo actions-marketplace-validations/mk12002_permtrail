@@ -5,10 +5,10 @@
     {
       "tool": {
         "driver": {
-          "name": "Bastion",
+          "name": "Permtrail",
           "version": "0.1.0",
           "semanticVersion": "0.1.0",
-          "informationUri": "https://github.com/mk12002/Bastion",
+          "informationUri": "https://github.com/mk12002/permtrail",
           "rules": [
             {
               "id": "E1",
@@ -104,8 +104,8 @@
                 "text": "get/list/watch on secrets yields the contents of every matching Secret, including ServiceAccount tokens and any credential stored there."
               },
               "help": {
-                "text": "get/list/watch on secrets yields the contents of every matching Secret, including ServiceAccount tokens and any credential stored there.\n\nRemediation: Narrow the rule with resourceNames to the specific Secrets the workload needs, or move the credential to a projected token or an external secret store.\n\nFalse positives: resourceNames genuinely narrows the scope and Bastion honours it; a cluster-wide list on secrets is never narrow. One nuance on the token-takeover angle: since Kubernetes 1.24 a ServiceAccount no longer gets an auto-generated long-lived token Secret, so reading Secrets does not by itself yield a usable SA token unless a legacy token Secret was created explicitly. The read still exposes every credential actually stored in a matched Secret, which is why the finding stands.",
-                "markdown": "get/list/watch on secrets yields the contents of every matching Secret, including ServiceAccount tokens and any credential stored there.\n\n**Remediation.** Narrow the rule with resourceNames to the specific Secrets the workload needs, or move the credential to a projected token or an external secret store.\n\n**False positives.** resourceNames genuinely narrows the scope and Bastion honours it; a cluster-wide list on secrets is never narrow. One nuance on the token-takeover angle: since Kubernetes 1.24 a ServiceAccount no longer gets an auto-generated long-lived token Secret, so reading Secrets does not by itself yield a usable SA token unless a legacy token Secret was created explicitly. The read still exposes every credential actually stored in a matched Secret, which is why the finding stands."
+                "text": "get/list/watch on secrets yields the contents of every matching Secret, including ServiceAccount tokens and any credential stored there.\n\nRemediation: Narrow the rule with resourceNames to the specific Secrets the workload needs, or move the credential to a projected token or an external secret store.\n\nFalse positives: resourceNames genuinely narrows the scope and Permtrail honours it; a cluster-wide list on secrets is never narrow. One nuance on the token-takeover angle: since Kubernetes 1.24 a ServiceAccount no longer gets an auto-generated long-lived token Secret, so reading Secrets does not by itself yield a usable SA token unless a legacy token Secret was created explicitly. The read still exposes every credential actually stored in a matched Secret, which is why the finding stands.",
+                "markdown": "get/list/watch on secrets yields the contents of every matching Secret, including ServiceAccount tokens and any credential stored there.\n\n**Remediation.** Narrow the rule with resourceNames to the specific Secrets the workload needs, or move the credential to a projected token or an external secret store.\n\n**False positives.** resourceNames genuinely narrows the scope and Permtrail honours it; a cluster-wide list on secrets is never narrow. One nuance on the token-takeover angle: since Kubernetes 1.24 a ServiceAccount no longer gets an auto-generated long-lived token Secret, so reading Secrets does not by itself yield a usable SA token unless a legacy token Secret was created explicitly. The read still exposes every credential actually stored in a matched Secret, which is why the finding stands."
               },
               "defaultConfiguration": {
                 "level": "error"
@@ -160,8 +160,8 @@
                 "text": "Creating or editing RoleBindings or ClusterRoleBindings, or holding the bind or escalate verbs, lets a subject attach an existing Role or ClusterRole to itself."
               },
               "help": {
-                "text": "Creating or editing RoleBindings or ClusterRoleBindings, or holding the bind or escalate verbs, lets a subject attach an existing Role or ClusterRole to itself.\n\nRemediation: Remove binding-creation rights from workload identities. Where an operator must manage RBAC, scope it to a namespace and audit the roles it can reference.\n\nFalse positives: Operators that legitimately manage RBAC will trip this. Kubernetes' privilege-escalation prevention blocks granting permissions the subject does not already hold unless it also has the bind verb. Bastion computes the part of that check it can decide soundly - whether the subject already holds cluster-admin-equivalent permissions in the scanned manifests, which is exactly what a binding to cluster-admin would grant - and states the outcome as a computed result, HIGH when prevention does not apply and MEDIUM when it would (absent permissions Bastion cannot see). The general rule-by-rule delta against a non-admin target role is not yet computed.",
-                "markdown": "Creating or editing RoleBindings or ClusterRoleBindings, or holding the bind or escalate verbs, lets a subject attach an existing Role or ClusterRole to itself.\n\n**Remediation.** Remove binding-creation rights from workload identities. Where an operator must manage RBAC, scope it to a namespace and audit the roles it can reference.\n\n**False positives.** Operators that legitimately manage RBAC will trip this. Kubernetes' privilege-escalation prevention blocks granting permissions the subject does not already hold unless it also has the bind verb. Bastion computes the part of that check it can decide soundly - whether the subject already holds cluster-admin-equivalent permissions in the scanned manifests, which is exactly what a binding to cluster-admin would grant - and states the outcome as a computed result, HIGH when prevention does not apply and MEDIUM when it would (absent permissions Bastion cannot see). The general rule-by-rule delta against a non-admin target role is not yet computed."
+                "text": "Creating or editing RoleBindings or ClusterRoleBindings, or holding the bind or escalate verbs, lets a subject attach an existing Role or ClusterRole to itself.\n\nRemediation: Remove binding-creation rights from workload identities. Where an operator must manage RBAC, scope it to a namespace and audit the roles it can reference.\n\nFalse positives: Operators that legitimately manage RBAC will trip this. Kubernetes' privilege-escalation prevention blocks granting permissions the subject does not already hold unless it also has the bind verb. Permtrail computes the part of that check it can decide soundly - whether the subject already holds cluster-admin-equivalent permissions in the scanned manifests, which is exactly what a binding to cluster-admin would grant - and states the outcome as a computed result, HIGH when prevention does not apply and MEDIUM when it would (absent permissions Permtrail cannot see). The general rule-by-rule delta against a non-admin target role is not yet computed.",
+                "markdown": "Creating or editing RoleBindings or ClusterRoleBindings, or holding the bind or escalate verbs, lets a subject attach an existing Role or ClusterRole to itself.\n\n**Remediation.** Remove binding-creation rights from workload identities. Where an operator must manage RBAC, scope it to a namespace and audit the roles it can reference.\n\n**False positives.** Operators that legitimately manage RBAC will trip this. Kubernetes' privilege-escalation prevention blocks granting permissions the subject does not already hold unless it also has the bind verb. Permtrail computes the part of that check it can decide soundly - whether the subject already holds cluster-admin-equivalent permissions in the scanned manifests, which is exactly what a binding to cluster-admin would grant - and states the outcome as a computed result, HIGH when prevention does not apply and MEDIUM when it would (absent permissions Permtrail cannot see). The general rule-by-rule delta against a non-admin target role is not yet computed."
               },
               "defaultConfiguration": {
                 "level": "error"
@@ -188,8 +188,8 @@
                 "text": "update or patch on roles/clusterroles lets a subject rewrite the permissions of a role it is already bound to, granting itself anything."
               },
               "help": {
-                "text": "update or patch on roles/clusterroles lets a subject rewrite the permissions of a role it is already bound to, granting itself anything.\n\nRemediation: Remove write access to RBAC resources from workload identities; manage roles through a reviewed GitOps pipeline instead.\n\nFalse positives: Same operator caveat as E6, and the same privilege-escalation-prevention handling: without the escalate verb the API server refuses writes that grant permissions the subject lacks. As with E6, Bastion computes whether the subject already holds cluster-admin-equivalent permissions and states the prevention outcome accordingly; the general non-admin-role delta is future work.",
-                "markdown": "update or patch on roles/clusterroles lets a subject rewrite the permissions of a role it is already bound to, granting itself anything.\n\n**Remediation.** Remove write access to RBAC resources from workload identities; manage roles through a reviewed GitOps pipeline instead.\n\n**False positives.** Same operator caveat as E6, and the same privilege-escalation-prevention handling: without the escalate verb the API server refuses writes that grant permissions the subject lacks. As with E6, Bastion computes whether the subject already holds cluster-admin-equivalent permissions and states the prevention outcome accordingly; the general non-admin-role delta is future work."
+                "text": "update or patch on roles/clusterroles lets a subject rewrite the permissions of a role it is already bound to, granting itself anything.\n\nRemediation: Remove write access to RBAC resources from workload identities; manage roles through a reviewed GitOps pipeline instead.\n\nFalse positives: Same operator caveat as E6, and the same privilege-escalation-prevention handling: without the escalate verb the API server refuses writes that grant permissions the subject lacks. As with E6, Permtrail computes whether the subject already holds cluster-admin-equivalent permissions and states the prevention outcome accordingly; the general non-admin-role delta is future work.",
+                "markdown": "update or patch on roles/clusterroles lets a subject rewrite the permissions of a role it is already bound to, granting itself anything.\n\n**Remediation.** Remove write access to RBAC resources from workload identities; manage roles through a reviewed GitOps pipeline instead.\n\n**False positives.** Same operator caveat as E6, and the same privilege-escalation-prevention handling: without the escalate verb the API server refuses writes that grant permissions the subject lacks. As with E6, Permtrail computes whether the subject already holds cluster-admin-equivalent permissions and states the prevention outcome accordingly; the general non-admin-role delta is future work."
               },
               "defaultConfiguration": {
                 "level": "error"
@@ -356,8 +356,8 @@
                 "text": "On managed clusters the cloud provider's authenticator maps external identities to Kubernetes users and groups through a ConfigMap in kube-system - the aws-auth ConfigMap on EKS is the widely-documented example. Write access to it maps an arbitrary cloud identity into any group, including system:masters."
               },
               "help": {
-                "text": "On managed clusters the cloud provider's authenticator maps external identities to Kubernetes users and groups through a ConfigMap in kube-system - the aws-auth ConfigMap on EKS is the widely-documented example. Write access to it maps an arbitrary cloud identity into any group, including system:masters.\n\nRemediation: Remove write access to kube-system ConfigMaps. Manage the identity mapping through the provider's own API (EKS access entries, or the equivalent) rather than by editing a ConfigMap.\n\nFalse positives: Only applies on providers that use a ConfigMap for identity mapping. Bastion cannot tell which provider a manifest set targets, so confidence is MEDIUM and the justification states the precondition.",
-                "markdown": "On managed clusters the cloud provider's authenticator maps external identities to Kubernetes users and groups through a ConfigMap in kube-system - the aws-auth ConfigMap on EKS is the widely-documented example. Write access to it maps an arbitrary cloud identity into any group, including system:masters.\n\n**Remediation.** Remove write access to kube-system ConfigMaps. Manage the identity mapping through the provider's own API (EKS access entries, or the equivalent) rather than by editing a ConfigMap.\n\n**False positives.** Only applies on providers that use a ConfigMap for identity mapping. Bastion cannot tell which provider a manifest set targets, so confidence is MEDIUM and the justification states the precondition."
+                "text": "On managed clusters the cloud provider's authenticator maps external identities to Kubernetes users and groups through a ConfigMap in kube-system - the aws-auth ConfigMap on EKS is the widely-documented example. Write access to it maps an arbitrary cloud identity into any group, including system:masters.\n\nRemediation: Remove write access to kube-system ConfigMaps. Manage the identity mapping through the provider's own API (EKS access entries, or the equivalent) rather than by editing a ConfigMap.\n\nFalse positives: Only applies on providers that use a ConfigMap for identity mapping. Permtrail cannot tell which provider a manifest set targets, so confidence is MEDIUM and the justification states the precondition.",
+                "markdown": "On managed clusters the cloud provider's authenticator maps external identities to Kubernetes users and groups through a ConfigMap in kube-system - the aws-auth ConfigMap on EKS is the widely-documented example. Write access to it maps an arbitrary cloud identity into any group, including system:masters.\n\n**Remediation.** Remove write access to kube-system ConfigMaps. Manage the identity mapping through the provider's own API (EKS access entries, or the equivalent) rather than by editing a ConfigMap.\n\n**False positives.** Only applies on providers that use a ConfigMap for identity mapping. Permtrail cannot tell which provider a manifest set targets, so confidence is MEDIUM and the justification states the precondition."
               },
               "defaultConfiguration": {
                 "level": "error"
@@ -384,8 +384,8 @@
                 "text": "PersistentVolumes are cluster-scoped and may specify a hostPath backend. A subject that can create one, and can also cause a pod to bind it, reads and writes the node filesystem regardless of any pod-level hostPath restriction."
               },
               "help": {
-                "text": "PersistentVolumes are cluster-scoped and may specify a hostPath backend. A subject that can create one, and can also cause a pod to bind it, reads and writes the node filesystem regardless of any pod-level hostPath restriction.\n\nRemediation: Remove PersistentVolume create rights and provision storage through a StorageClass and dynamic provisioning instead.\n\nFalse positives: Storage operators create PersistentVolumes as their normal function. The escalation also requires the ability to schedule a pod that binds the volume, which Bastion checks for and states in the justification.",
-                "markdown": "PersistentVolumes are cluster-scoped and may specify a hostPath backend. A subject that can create one, and can also cause a pod to bind it, reads and writes the node filesystem regardless of any pod-level hostPath restriction.\n\n**Remediation.** Remove PersistentVolume create rights and provision storage through a StorageClass and dynamic provisioning instead.\n\n**False positives.** Storage operators create PersistentVolumes as their normal function. The escalation also requires the ability to schedule a pod that binds the volume, which Bastion checks for and states in the justification."
+                "text": "PersistentVolumes are cluster-scoped and may specify a hostPath backend. A subject that can create one, and can also cause a pod to bind it, reads and writes the node filesystem regardless of any pod-level hostPath restriction.\n\nRemediation: Remove PersistentVolume create rights and provision storage through a StorageClass and dynamic provisioning instead.\n\nFalse positives: Storage operators create PersistentVolumes as their normal function. The escalation also requires the ability to schedule a pod that binds the volume, which Permtrail checks for and states in the justification.",
+                "markdown": "PersistentVolumes are cluster-scoped and may specify a hostPath backend. A subject that can create one, and can also cause a pod to bind it, reads and writes the node filesystem regardless of any pod-level hostPath restriction.\n\n**Remediation.** Remove PersistentVolume create rights and provision storage through a StorageClass and dynamic provisioning instead.\n\n**False positives.** Storage operators create PersistentVolumes as their normal function. The escalation also requires the ability to schedule a pod that binds the volume, which Permtrail checks for and states in the justification."
               },
               "defaultConfiguration": {
                 "level": "error"
@@ -412,8 +412,8 @@
                 "text": "Pod Security admission is configured by labels on the Namespace object. A subject that can update or patch a Namespace can remove its enforce label, after which nothing stops a privileged pod there."
               },
               "help": {
-                "text": "Pod Security admission is configured by labels on the Namespace object. A subject that can update or patch a Namespace can remove its enforce label, after which nothing stops a privileged pod there.\n\nRemediation: Remove update and patch on namespaces from workload identities, or back the label with a cluster-wide Kyverno, Gatekeeper or ValidatingAdmissionPolicy rule that does not depend on it.\n\nFalse positives: Namespace provisioners and GitOps controllers hold this legitimately. Bastion derives a path only when the same subject can also create pods in a namespace whose sole pod-security control is that label; otherwise this is a lower-priority finding.",
-                "markdown": "Pod Security admission is configured by labels on the Namespace object. A subject that can update or patch a Namespace can remove its enforce label, after which nothing stops a privileged pod there.\n\n**Remediation.** Remove update and patch on namespaces from workload identities, or back the label with a cluster-wide Kyverno, Gatekeeper or ValidatingAdmissionPolicy rule that does not depend on it.\n\n**False positives.** Namespace provisioners and GitOps controllers hold this legitimately. Bastion derives a path only when the same subject can also create pods in a namespace whose sole pod-security control is that label; otherwise this is a lower-priority finding."
+                "text": "Pod Security admission is configured by labels on the Namespace object. A subject that can update or patch a Namespace can remove its enforce label, after which nothing stops a privileged pod there.\n\nRemediation: Remove update and patch on namespaces from workload identities, or back the label with a cluster-wide Kyverno, Gatekeeper or ValidatingAdmissionPolicy rule that does not depend on it.\n\nFalse positives: Namespace provisioners and GitOps controllers hold this legitimately. Permtrail derives a path only when the same subject can also create pods in a namespace whose sole pod-security control is that label; otherwise this is a lower-priority finding.",
+                "markdown": "Pod Security admission is configured by labels on the Namespace object. A subject that can update or patch a Namespace can remove its enforce label, after which nothing stops a privileged pod there.\n\n**Remediation.** Remove update and patch on namespaces from workload identities, or back the label with a cluster-wide Kyverno, Gatekeeper or ValidatingAdmissionPolicy rule that does not depend on it.\n\n**False positives.** Namespace provisioners and GitOps controllers hold this legitimately. Permtrail derives a path only when the same subject can also create pods in a namespace whose sole pod-security control is that label; otherwise this is a lower-priority finding."
               },
               "defaultConfiguration": {
                 "level": "warning"
@@ -440,8 +440,8 @@
                 "text": "Some custom resources are executed by their controller. A Tekton TaskRun or an Argo Workflow becomes a pod running as a ServiceAccount the author names; an Argo CD Application or a Flux Kustomization is applied with the GitOps controller's own permissions, which are usually cluster-wide."
               },
               "help": {
-                "text": "Some custom resources are executed by their controller. A Tekton TaskRun or an Argo Workflow becomes a pod running as a ServiceAccount the author names; an Argo CD Application or a Flux Kustomization is applied with the GitOps controller's own permissions, which are usually cluster-wide.\n\nRemediation: Limit who can create these resources as carefully as you limit pod creation. For GitOps, restrict the AppProject or set a tenant serviceAccountName rather than letting the controller's own account apply tenant manifests.\n\nFalse positives: Bastion does not read Argo CD AppProject restrictions, Flux tenancy settings or an operator's own admission checks, any of which may already limit this. It fires only for apiGroups the rule names explicitly, never for a wildcard.",
-                "markdown": "Some custom resources are executed by their controller. A Tekton TaskRun or an Argo Workflow becomes a pod running as a ServiceAccount the author names; an Argo CD Application or a Flux Kustomization is applied with the GitOps controller's own permissions, which are usually cluster-wide.\n\n**Remediation.** Limit who can create these resources as carefully as you limit pod creation. For GitOps, restrict the AppProject or set a tenant serviceAccountName rather than letting the controller's own account apply tenant manifests.\n\n**False positives.** Bastion does not read Argo CD AppProject restrictions, Flux tenancy settings or an operator's own admission checks, any of which may already limit this. It fires only for apiGroups the rule names explicitly, never for a wildcard."
+                "text": "Some custom resources are executed by their controller. A Tekton TaskRun or an Argo Workflow becomes a pod running as a ServiceAccount the author names; an Argo CD Application or a Flux Kustomization is applied with the GitOps controller's own permissions, which are usually cluster-wide.\n\nRemediation: Limit who can create these resources as carefully as you limit pod creation. For GitOps, restrict the AppProject or set a tenant serviceAccountName rather than letting the controller's own account apply tenant manifests.\n\nFalse positives: Permtrail does not read Argo CD AppProject restrictions, Flux tenancy settings or an operator's own admission checks, any of which may already limit this. It fires only for apiGroups the rule names explicitly, never for a wildcard.",
+                "markdown": "Some custom resources are executed by their controller. A Tekton TaskRun or an Argo Workflow becomes a pod running as a ServiceAccount the author names; an Argo CD Application or a Flux Kustomization is applied with the GitOps controller's own permissions, which are usually cluster-wide.\n\n**Remediation.** Limit who can create these resources as carefully as you limit pod creation. For GitOps, restrict the AppProject or set a tenant serviceAccountName rather than letting the controller's own account apply tenant manifests.\n\n**False positives.** Permtrail does not read Argo CD AppProject restrictions, Flux tenancy settings or an operator's own admission checks, any of which may already limit this. It fires only for apiGroups the rule names explicitly, never for a wildcard."
               },
               "defaultConfiguration": {
                 "level": "error"
@@ -468,8 +468,8 @@
                 "text": "A workload reachable from outside the cluster - through a LoadBalancer or NodePort Service, an Ingress or a Gateway route - is at the start of a path to cluster-admin, a node or every Secret. The attacker needs no Kubernetes credential to begin, only a bug in the application."
               },
               "help": {
-                "text": "A workload reachable from outside the cluster - through a LoadBalancer or NodePort Service, an Ingress or a Gateway route - is at the start of a path to cluster-admin, a node or every Secret. The attacker needs no Kubernetes credential to begin, only a bug in the application.\n\nRemediation: Give the workload a ServiceAccount with no permissions it does not need, and set automountServiceAccountToken: false if it does not call the Kubernetes API. Move privileged work to a component that is not exposed.\n\nFalse positives: Exposure is read from manifests. A LoadBalancer or NodePort may be private because of a firewall or cloud setting Bastion cannot see. Load balancers annotated as internal are not counted.",
-                "markdown": "A workload reachable from outside the cluster - through a LoadBalancer or NodePort Service, an Ingress or a Gateway route - is at the start of a path to cluster-admin, a node or every Secret. The attacker needs no Kubernetes credential to begin, only a bug in the application.\n\n**Remediation.** Give the workload a ServiceAccount with no permissions it does not need, and set automountServiceAccountToken: false if it does not call the Kubernetes API. Move privileged work to a component that is not exposed.\n\n**False positives.** Exposure is read from manifests. A LoadBalancer or NodePort may be private because of a firewall or cloud setting Bastion cannot see. Load balancers annotated as internal are not counted."
+                "text": "A workload reachable from outside the cluster - through a LoadBalancer or NodePort Service, an Ingress or a Gateway route - is at the start of a path to cluster-admin, a node or every Secret. The attacker needs no Kubernetes credential to begin, only a bug in the application.\n\nRemediation: Give the workload a ServiceAccount with no permissions it does not need, and set automountServiceAccountToken: false if it does not call the Kubernetes API. Move privileged work to a component that is not exposed.\n\nFalse positives: Exposure is read from manifests. A LoadBalancer or NodePort may be private because of a firewall or cloud setting Permtrail cannot see. Load balancers annotated as internal are not counted.",
+                "markdown": "A workload reachable from outside the cluster - through a LoadBalancer or NodePort Service, an Ingress or a Gateway route - is at the start of a path to cluster-admin, a node or every Secret. The attacker needs no Kubernetes credential to begin, only a bug in the application.\n\n**Remediation.** Give the workload a ServiceAccount with no permissions it does not need, and set automountServiceAccountToken: false if it does not call the Kubernetes API. Move privileged work to a component that is not exposed.\n\n**False positives.** Exposure is read from manifests. A LoadBalancer or NodePort may be private because of a firewall or cloud setting Permtrail cannot see. Load balancers annotated as internal are not counted."
               },
               "defaultConfiguration": {
                 "level": "error"
@@ -496,8 +496,8 @@
                 "text": "The ServiceAccount is bound to a cloud IAM identity through workload identity (EKS IRSA, GKE Workload Identity or Azure Workload Identity), and some other subject can become it. The escalation path therefore continues out of the cluster and into the cloud account."
               },
               "help": {
-                "text": "The ServiceAccount is bound to a cloud IAM identity through workload identity (EKS IRSA, GKE Workload Identity or Azure Workload Identity), and some other subject can become it. The escalation path therefore continues out of the cluster and into the cloud account.\n\nRemediation: Close the path to this ServiceAccount, or move the workload to a namespace where nobody else can create pods, exec, or mint tokens. Scope the cloud identity to the minimum it needs.\n\nFalse positives: Bastion sees the annotation, not the cloud side: the trust policy may not accept this account, and the identity may hold very little. EKS Pod Identity associations live in the AWS API and are not visible in manifests at all.",
-                "markdown": "The ServiceAccount is bound to a cloud IAM identity through workload identity (EKS IRSA, GKE Workload Identity or Azure Workload Identity), and some other subject can become it. The escalation path therefore continues out of the cluster and into the cloud account.\n\n**Remediation.** Close the path to this ServiceAccount, or move the workload to a namespace where nobody else can create pods, exec, or mint tokens. Scope the cloud identity to the minimum it needs.\n\n**False positives.** Bastion sees the annotation, not the cloud side: the trust policy may not accept this account, and the identity may hold very little. EKS Pod Identity associations live in the AWS API and are not visible in manifests at all."
+                "text": "The ServiceAccount is bound to a cloud IAM identity through workload identity (EKS IRSA, GKE Workload Identity or Azure Workload Identity), and some other subject can become it. The escalation path therefore continues out of the cluster and into the cloud account.\n\nRemediation: Close the path to this ServiceAccount, or move the workload to a namespace where nobody else can create pods, exec, or mint tokens. Scope the cloud identity to the minimum it needs.\n\nFalse positives: Permtrail sees the annotation, not the cloud side: the trust policy may not accept this account, and the identity may hold very little. EKS Pod Identity associations live in the AWS API and are not visible in manifests at all.",
+                "markdown": "The ServiceAccount is bound to a cloud IAM identity through workload identity (EKS IRSA, GKE Workload Identity or Azure Workload Identity), and some other subject can become it. The escalation path therefore continues out of the cluster and into the cloud account.\n\n**Remediation.** Close the path to this ServiceAccount, or move the workload to a namespace where nobody else can create pods, exec, or mint tokens. Scope the cloud identity to the minimum it needs.\n\n**False positives.** Permtrail sees the annotation, not the cloud side: the trust policy may not accept this account, and the identity may hold very little. EKS Pod Identity associations live in the AWS API and are not visible in manifests at all."
               },
               "defaultConfiguration": {
                 "level": "error"
@@ -692,8 +692,8 @@
                 "text": "automountServiceAccountToken defaults to true, so every pod carries a usable API credential whether or not it calls the API. That token is what an attacker inside the container picks up first."
               },
               "help": {
-                "text": "automountServiceAccountToken defaults to true, so every pod carries a usable API credential whether or not it calls the API. That token is what an attacker inside the container picks up first.\n\nRemediation: Set automountServiceAccountToken: false on the pod spec (or the ServiceAccount) for workloads that do not call the Kubernetes API.\n\nFalse positives: Bastion cannot tell from a manifest whether the workload calls the API. Confidence is MEDIUM and the rule is loudest when the mounted account also holds permissions.",
-                "markdown": "automountServiceAccountToken defaults to true, so every pod carries a usable API credential whether or not it calls the API. That token is what an attacker inside the container picks up first.\n\n**Remediation.** Set automountServiceAccountToken: false on the pod spec (or the ServiceAccount) for workloads that do not call the Kubernetes API.\n\n**False positives.** Bastion cannot tell from a manifest whether the workload calls the API. Confidence is MEDIUM and the rule is loudest when the mounted account also holds permissions."
+                "text": "automountServiceAccountToken defaults to true, so every pod carries a usable API credential whether or not it calls the API. That token is what an attacker inside the container picks up first.\n\nRemediation: Set automountServiceAccountToken: false on the pod spec (or the ServiceAccount) for workloads that do not call the Kubernetes API.\n\nFalse positives: Permtrail cannot tell from a manifest whether the workload calls the API. Confidence is MEDIUM and the rule is loudest when the mounted account also holds permissions.",
+                "markdown": "automountServiceAccountToken defaults to true, so every pod carries a usable API credential whether or not it calls the API. That token is what an attacker inside the container picks up first.\n\n**Remediation.** Set automountServiceAccountToken: false on the pod spec (or the ServiceAccount) for workloads that do not call the Kubernetes API.\n\n**False positives.** Permtrail cannot tell from a manifest whether the workload calls the API. Confidence is MEDIUM and the rule is loudest when the mounted account also holds permissions."
               },
               "defaultConfiguration": {
                 "level": "warning"
@@ -913,11 +913,11 @@
                 "text": "Binding references a resource that does not exist"
               },
               "fullDescription": {
-                "text": "A binding whose roleRef or subject is not present in the scanned manifests grants nothing, or grants something Bastion cannot see. Either way it is drift."
+                "text": "A binding whose roleRef or subject is not present in the scanned manifests grants nothing, or grants something Permtrail cannot see. Either way it is drift."
               },
               "help": {
-                "text": "A binding whose roleRef or subject is not present in the scanned manifests grants nothing, or grants something Bastion cannot see. Either way it is drift.\n\nRemediation: Delete the dead binding, or add the missing Role/ServiceAccount to the manifest set so the grant is reviewable.\n\nFalse positives: Very common when scanning a subdirectory: the referenced role often lives in another file that was not part of the scan path.",
-                "markdown": "A binding whose roleRef or subject is not present in the scanned manifests grants nothing, or grants something Bastion cannot see. Either way it is drift.\n\n**Remediation.** Delete the dead binding, or add the missing Role/ServiceAccount to the manifest set so the grant is reviewable.\n\n**False positives.** Very common when scanning a subdirectory: the referenced role often lives in another file that was not part of the scan path."
+                "text": "A binding whose roleRef or subject is not present in the scanned manifests grants nothing, or grants something Permtrail cannot see. Either way it is drift.\n\nRemediation: Delete the dead binding, or add the missing Role/ServiceAccount to the manifest set so the grant is reviewable.\n\nFalse positives: Very common when scanning a subdirectory: the referenced role often lives in another file that was not part of the scan path.",
+                "markdown": "A binding whose roleRef or subject is not present in the scanned manifests grants nothing, or grants something Permtrail cannot see. Either way it is drift.\n\n**Remediation.** Delete the dead binding, or add the missing Role/ServiceAccount to the manifest set so the grant is reviewable.\n\n**False positives.** Very common when scanning a subdirectory: the referenced role often lives in another file that was not part of the scan path."
               },
               "defaultConfiguration": {
                 "level": "note"
@@ -997,11 +997,11 @@
                 "text": "Unrendered Helm template could not be analysed"
               },
               "fullDescription": {
-                "text": "A document in the scan path is a chart template, not a manifest: its resource identity still contains Helm template expressions. Bastion does not guess at template values, so anything it declares is absent from the privilege graph."
+                "text": "A document in the scan path is a chart template, not a manifest: its resource identity still contains Helm template expressions. Permtrail does not guess at template values, so anything it declares is absent from the privilege graph."
               },
               "help": {
-                "text": "A document in the scan path is a chart template, not a manifest: its resource identity still contains Helm template expressions. Bastion does not guess at template values, so anything it declares is absent from the privilege graph.\n\nRemediation: Render the chart and scan the output: `helm template ./chart \u003e rendered.yaml \u0026\u0026 bastion scan rendered.yaml`.\n\nFalse positives: Detected from the resource's identity (kind, name, namespace), not from the presence of braces anywhere in the file. Correctly rendered charts routinely contain '{{ }}' inside Grafana dashboards and Prometheus alert annotations, and skipping those files would silently discard real RBAC.",
-                "markdown": "A document in the scan path is a chart template, not a manifest: its resource identity still contains Helm template expressions. Bastion does not guess at template values, so anything it declares is absent from the privilege graph.\n\n**Remediation.** Render the chart and scan the output: `helm template ./chart \u003e rendered.yaml \u0026\u0026 bastion scan rendered.yaml`.\n\n**False positives.** Detected from the resource's identity (kind, name, namespace), not from the presence of braces anywhere in the file. Correctly rendered charts routinely contain '{{ }}' inside Grafana dashboards and Prometheus alert annotations, and skipping those files would silently discard real RBAC."
+                "text": "A document in the scan path is a chart template, not a manifest: its resource identity still contains Helm template expressions. Permtrail does not guess at template values, so anything it declares is absent from the privilege graph.\n\nRemediation: Render the chart and scan the output: `helm template ./chart \u003e rendered.yaml \u0026\u0026 permtrail scan rendered.yaml`.\n\nFalse positives: Detected from the resource's identity (kind, name, namespace), not from the presence of braces anywhere in the file. Correctly rendered charts routinely contain '{{ }}' inside Grafana dashboards and Prometheus alert annotations, and skipping those files would silently discard real RBAC.",
+                "markdown": "A document in the scan path is a chart template, not a manifest: its resource identity still contains Helm template expressions. Permtrail does not guess at template values, so anything it declares is absent from the privilege graph.\n\n**Remediation.** Render the chart and scan the output: `helm template ./chart \u003e rendered.yaml \u0026\u0026 permtrail scan rendered.yaml`.\n\n**False positives.** Detected from the resource's identity (kind, name, namespace), not from the presence of braces anywhere in the file. Correctly rendered charts routinely contain '{{ }}' inside Grafana dashboards and Prometheus alert annotations, and skipping those files would silently discard real RBAC."
               },
               "defaultConfiguration": {
                 "level": "note"
@@ -1024,7 +1024,7 @@
       "invocations": [
         {
           "executionSuccessful": true,
-          "commandLine": "bastion scan tests/fixtures/chain",
+          "commandLine": "permtrail scan tests/fixtures/chain",
           "endTimeUtc": "2026-01-01T00:00:00Z"
         }
       ],
@@ -1049,7 +1049,7 @@
             }
           ],
           "partialFingerprints": {
-            "bastionFindingId/v2": "E6:ServiceAccount/core/controller-sa@cluster"
+            "permtrailFindingId/v2": "E6:ServiceAccount/core/controller-sa@cluster"
           },
           "properties": {
             "priority": "P0",
@@ -1098,7 +1098,7 @@
                     "label": "cluster-admin"
                   },
                   "edgeType": "CAN_BIND",
-                  "justification": "ServiceAccount core/controller-sa can create clusterrolebindings.rbac.authorization.k8s.io, create rolebindings.rbac.authorization.k8s.io cluster-wide, granted by ClusterRole rbac-provisioner via ClusterRoleBinding controller-manages-rbac. A ClusterRoleBinding may reference any ClusterRole, including cluster-admin, so the subject can grant itself the whole cluster. Bastion computed that the subject does not already hold cluster-admin-equivalent permissions and lacks the bind verb, so Kubernetes' privilege-escalation prevention would refuse this binding - unless permissions outside the scanned manifests grant them. Confidence is therefore MEDIUM.",
+                  "justification": "ServiceAccount core/controller-sa can create clusterrolebindings.rbac.authorization.k8s.io, create rolebindings.rbac.authorization.k8s.io cluster-wide, granted by ClusterRole rbac-provisioner via ClusterRoleBinding controller-manages-rbac. A ClusterRoleBinding may reference any ClusterRole, including cluster-admin, so the subject can grant itself the whole cluster. Permtrail computed that the subject does not already hold cluster-admin-equivalent permissions and lacks the bind verb, so Kubernetes' privilege-escalation prevention would refuse this binding - unless permissions outside the scanned manifests grant them. Confidence is therefore MEDIUM.",
                   "confidence": "MEDIUM",
                   "ruleId": "E6",
                   "evidence": {
@@ -1123,7 +1123,7 @@
                 }
               },
               "message": {
-                "text": "Step 1 (CAN_BIND): ServiceAccount core/controller-sa can create clusterrolebindings.rbac.authorization.k8s.io, create rolebindings.rbac.authorization.k8s.io cluster-wide, granted by ClusterRole rbac-provisioner via ClusterRoleBinding controller-manages-rbac. A ClusterRoleBinding may reference any ClusterRole, including cluster-admin, so the subject can grant itself the whole cluster. Bastion computed that the subject does not already hold cluster-admin-equivalent permissions and lacks the bind verb, so Kubernetes' privilege-escalation prevention would refuse this binding - unless permissions outside the scanned manifests grant them. Confidence is therefore MEDIUM."
+                "text": "Step 1 (CAN_BIND): ServiceAccount core/controller-sa can create clusterrolebindings.rbac.authorization.k8s.io, create rolebindings.rbac.authorization.k8s.io cluster-wide, granted by ClusterRole rbac-provisioner via ClusterRoleBinding controller-manages-rbac. A ClusterRoleBinding may reference any ClusterRole, including cluster-admin, so the subject can grant itself the whole cluster. Permtrail computed that the subject does not already hold cluster-admin-equivalent permissions and lacks the bind verb, so Kubernetes' privilege-escalation prevention would refuse this binding - unless permissions outside the scanned manifests grant them. Confidence is therefore MEDIUM."
               },
               "id": 1
             }
@@ -1149,7 +1149,7 @@
             }
           ],
           "partialFingerprints": {
-            "bastionFindingId/v2": "E1:ServiceAccount/app/ci-runner"
+            "permtrailFindingId/v2": "E1:ServiceAccount/app/ci-runner"
           },
           "properties": {
             "priority": "P1",
@@ -1279,7 +1279,7 @@
                     "label": "cluster-admin"
                   },
                   "edgeType": "CAN_BIND",
-                  "justification": "ServiceAccount core/controller-sa can create clusterrolebindings.rbac.authorization.k8s.io, create rolebindings.rbac.authorization.k8s.io cluster-wide, granted by ClusterRole rbac-provisioner via ClusterRoleBinding controller-manages-rbac. A ClusterRoleBinding may reference any ClusterRole, including cluster-admin, so the subject can grant itself the whole cluster. Bastion computed that the subject does not already hold cluster-admin-equivalent permissions and lacks the bind verb, so Kubernetes' privilege-escalation prevention would refuse this binding - unless permissions outside the scanned manifests grant them. Confidence is therefore MEDIUM.",
+                  "justification": "ServiceAccount core/controller-sa can create clusterrolebindings.rbac.authorization.k8s.io, create rolebindings.rbac.authorization.k8s.io cluster-wide, granted by ClusterRole rbac-provisioner via ClusterRoleBinding controller-manages-rbac. A ClusterRoleBinding may reference any ClusterRole, including cluster-admin, so the subject can grant itself the whole cluster. Permtrail computed that the subject does not already hold cluster-admin-equivalent permissions and lacks the bind verb, so Kubernetes' privilege-escalation prevention would refuse this binding - unless permissions outside the scanned manifests grant them. Confidence is therefore MEDIUM.",
                   "confidence": "MEDIUM",
                   "ruleId": "E6",
                   "evidence": {
@@ -1349,7 +1349,7 @@
                 }
               },
               "message": {
-                "text": "Step 4 (CAN_BIND): ServiceAccount core/controller-sa can create clusterrolebindings.rbac.authorization.k8s.io, create rolebindings.rbac.authorization.k8s.io cluster-wide, granted by ClusterRole rbac-provisioner via ClusterRoleBinding controller-manages-rbac. A ClusterRoleBinding may reference any ClusterRole, including cluster-admin, so the subject can grant itself the whole cluster. Bastion computed that the subject does not already hold cluster-admin-equivalent permissions and lacks the bind verb, so Kubernetes' privilege-escalation prevention would refuse this binding - unless permissions outside the scanned manifests grant them. Confidence is therefore MEDIUM."
+                "text": "Step 4 (CAN_BIND): ServiceAccount core/controller-sa can create clusterrolebindings.rbac.authorization.k8s.io, create rolebindings.rbac.authorization.k8s.io cluster-wide, granted by ClusterRole rbac-provisioner via ClusterRoleBinding controller-manages-rbac. A ClusterRoleBinding may reference any ClusterRole, including cluster-admin, so the subject can grant itself the whole cluster. Permtrail computed that the subject does not already hold cluster-admin-equivalent permissions and lacks the bind verb, so Kubernetes' privilege-escalation prevention would refuse this binding - unless permissions outside the scanned manifests grant them. Confidence is therefore MEDIUM."
               },
               "id": 4
             }
@@ -1375,7 +1375,7 @@
             }
           ],
           "partialFingerprints": {
-            "bastionFindingId/v2": "E3:ServiceAccount/app/debugger@cluster"
+            "permtrailFindingId/v2": "E3:ServiceAccount/app/debugger@cluster"
           },
           "properties": {
             "priority": "P1",
@@ -1478,7 +1478,7 @@
                     "label": "cluster-admin"
                   },
                   "edgeType": "CAN_BIND",
-                  "justification": "ServiceAccount core/controller-sa can create clusterrolebindings.rbac.authorization.k8s.io, create rolebindings.rbac.authorization.k8s.io cluster-wide, granted by ClusterRole rbac-provisioner via ClusterRoleBinding controller-manages-rbac. A ClusterRoleBinding may reference any ClusterRole, including cluster-admin, so the subject can grant itself the whole cluster. Bastion computed that the subject does not already hold cluster-admin-equivalent permissions and lacks the bind verb, so Kubernetes' privilege-escalation prevention would refuse this binding - unless permissions outside the scanned manifests grant them. Confidence is therefore MEDIUM.",
+                  "justification": "ServiceAccount core/controller-sa can create clusterrolebindings.rbac.authorization.k8s.io, create rolebindings.rbac.authorization.k8s.io cluster-wide, granted by ClusterRole rbac-provisioner via ClusterRoleBinding controller-manages-rbac. A ClusterRoleBinding may reference any ClusterRole, including cluster-admin, so the subject can grant itself the whole cluster. Permtrail computed that the subject does not already hold cluster-admin-equivalent permissions and lacks the bind verb, so Kubernetes' privilege-escalation prevention would refuse this binding - unless permissions outside the scanned manifests grant them. Confidence is therefore MEDIUM.",
                   "confidence": "MEDIUM",
                   "ruleId": "E6",
                   "evidence": {
@@ -1533,7 +1533,7 @@
                 }
               },
               "message": {
-                "text": "Step 3 (CAN_BIND): ServiceAccount core/controller-sa can create clusterrolebindings.rbac.authorization.k8s.io, create rolebindings.rbac.authorization.k8s.io cluster-wide, granted by ClusterRole rbac-provisioner via ClusterRoleBinding controller-manages-rbac. A ClusterRoleBinding may reference any ClusterRole, including cluster-admin, so the subject can grant itself the whole cluster. Bastion computed that the subject does not already hold cluster-admin-equivalent permissions and lacks the bind verb, so Kubernetes' privilege-escalation prevention would refuse this binding - unless permissions outside the scanned manifests grant them. Confidence is therefore MEDIUM."
+                "text": "Step 3 (CAN_BIND): ServiceAccount core/controller-sa can create clusterrolebindings.rbac.authorization.k8s.io, create rolebindings.rbac.authorization.k8s.io cluster-wide, granted by ClusterRole rbac-provisioner via ClusterRoleBinding controller-manages-rbac. A ClusterRoleBinding may reference any ClusterRole, including cluster-admin, so the subject can grant itself the whole cluster. Permtrail computed that the subject does not already hold cluster-admin-equivalent permissions and lacks the bind verb, so Kubernetes' privilege-escalation prevention would refuse this binding - unless permissions outside the scanned manifests grant them. Confidence is therefore MEDIUM."
               },
               "id": 3
             }
@@ -1559,7 +1559,7 @@
             }
           ],
           "partialFingerprints": {
-            "bastionFindingId/v2": "N1:Namespace/core/core"
+            "permtrailFindingId/v2": "N1:Namespace/core/core"
           },
           "properties": {
             "priority": "P2",
@@ -1592,7 +1592,7 @@
             }
           ],
           "partialFingerprints": {
-            "bastionFindingId/v2": "P7:Deployment/core/controller"
+            "permtrailFindingId/v2": "P7:Deployment/core/controller"
           },
           "properties": {
             "priority": "P2",
@@ -1695,7 +1695,7 @@
                     "label": "cluster-admin"
                   },
                   "edgeType": "CAN_BIND",
-                  "justification": "ServiceAccount core/controller-sa can create clusterrolebindings.rbac.authorization.k8s.io, create rolebindings.rbac.authorization.k8s.io cluster-wide, granted by ClusterRole rbac-provisioner via ClusterRoleBinding controller-manages-rbac. A ClusterRoleBinding may reference any ClusterRole, including cluster-admin, so the subject can grant itself the whole cluster. Bastion computed that the subject does not already hold cluster-admin-equivalent permissions and lacks the bind verb, so Kubernetes' privilege-escalation prevention would refuse this binding - unless permissions outside the scanned manifests grant them. Confidence is therefore MEDIUM.",
+                  "justification": "ServiceAccount core/controller-sa can create clusterrolebindings.rbac.authorization.k8s.io, create rolebindings.rbac.authorization.k8s.io cluster-wide, granted by ClusterRole rbac-provisioner via ClusterRoleBinding controller-manages-rbac. A ClusterRoleBinding may reference any ClusterRole, including cluster-admin, so the subject can grant itself the whole cluster. Permtrail computed that the subject does not already hold cluster-admin-equivalent permissions and lacks the bind verb, so Kubernetes' privilege-escalation prevention would refuse this binding - unless permissions outside the scanned manifests grant them. Confidence is therefore MEDIUM.",
                   "confidence": "MEDIUM",
                   "ruleId": "E6",
                   "evidence": {
@@ -1750,7 +1750,7 @@
                 }
               },
               "message": {
-                "text": "Step 3 (CAN_BIND): ServiceAccount core/controller-sa can create clusterrolebindings.rbac.authorization.k8s.io, create rolebindings.rbac.authorization.k8s.io cluster-wide, granted by ClusterRole rbac-provisioner via ClusterRoleBinding controller-manages-rbac. A ClusterRoleBinding may reference any ClusterRole, including cluster-admin, so the subject can grant itself the whole cluster. Bastion computed that the subject does not already hold cluster-admin-equivalent permissions and lacks the bind verb, so Kubernetes' privilege-escalation prevention would refuse this binding - unless permissions outside the scanned manifests grant them. Confidence is therefore MEDIUM."
+                "text": "Step 3 (CAN_BIND): ServiceAccount core/controller-sa can create clusterrolebindings.rbac.authorization.k8s.io, create rolebindings.rbac.authorization.k8s.io cluster-wide, granted by ClusterRole rbac-provisioner via ClusterRoleBinding controller-manages-rbac. A ClusterRoleBinding may reference any ClusterRole, including cluster-admin, so the subject can grant itself the whole cluster. Permtrail computed that the subject does not already hold cluster-admin-equivalent permissions and lacks the bind verb, so Kubernetes' privilege-escalation prevention would refuse this binding - unless permissions outside the scanned manifests grant them. Confidence is therefore MEDIUM."
               },
               "id": 3
             }
@@ -1762,10 +1762,10 @@
         "postureFormula": "score = round(100 / (1 + penalty/100)), where penalty is the sum of: per critical-terminal path, 30 points at 1-2 hops, 18 at 3-4, 10 at 5+, scaled by confidence (HIGH 1.0 / MEDIUM 0.7 / LOW 0.4) and halved when the terminal is namespace-scoped; paths after the 5 highest-penalty ones count at 25%. Plus per finding: P0 10, P1 5, P2 2, P3 0.5. The curve saturates rather than clamping, so a comprehensively compromised cluster scores in the low teens rather than flat zero - which keeps the score useful for tracking whether remediation is working.",
         "criticalPathCount": 3,
         "assumptions": [
-          "Analysis covers only the manifests provided. RBAC or workloads that exist in the cluster but are absent from this input are invisible to Bastion.",
+          "Analysis covers only the manifests provided. RBAC or workloads that exist in the cluster but are absent from this input are invisible to Permtrail.",
           "Admission enforcement (PodSecurity, Kyverno, Gatekeeper) is assumed absent unless a policy resource is present in the input. Rule E2's confidence reflects this assumption.",
           "ClusterRoles Kubernetes ships (cluster-admin, admin, edit, view and the system: roles) are resolved from their upstream definitions unless the manifests declare their own. Aggregated ClusterRoles are resolved from those plus the provided manifests; a ClusterRole that exists only in the cluster is not seen.",
-          "Paths describe permission-derived possibility, not observed activity. Bastion reports the path; it never walks it.",
+          "Paths describe permission-derived possibility, not observed activity. Permtrail reports the path; it never walks it.",
           "A clean scan is evidence, not proof."
         ],
         "suppressed": [],

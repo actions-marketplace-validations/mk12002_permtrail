@@ -1,17 +1,17 @@
 # ---------------------------------------------------------------------------
-# Bastion output
+# Permtrail output
 # ---------------------------------------------------------------------------
 # Reports are generated artefacts; they belong in CI artefacts, not in git.
 # docs/samples/ is deliberately NOT ignored: those are committed on purpose so
 # the README links to real, reviewable output.
-bastion-report/
+permtrail-report/
 *.sarif
 !docs/samples/*.sarif.json
-bastion-report.json
-bastion-report.html
-bastion-report.sarif.json
+permtrail-report.json
+permtrail-report.html
+permtrail-report.sarif.json
 # Scratch output from the pre-commit gate hook.
-.bastion-precommit/
+.permtrail-precommit/
 
 # ---------------------------------------------------------------------------
 # Python
@@ -113,4 +113,4 @@ calibration-results*/
 # Kept out of the repo so the project stays clean; delete this line if the
 # team ever decides to publish the handbook alongside the source.
 # ---------------------------------------------------------------------------
-bastion_breakdown/
+permtrail_breakdown/

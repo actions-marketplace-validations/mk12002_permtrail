@@ -1,10 +1,16 @@
 # Changelog
 
-All notable changes to Bastion are recorded here. The format follows
+All notable changes to Permtrail are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+### Renamed to Permtrail
+
+The project was called Bastion until December 2026. The package, command, import
+name, report files, JSON schema ids, default output directory, container image and
+repository are all `permtrail` now. Nothing had been released under the old name.
 
 ### Correctness: routes that were missed
 
@@ -13,7 +19,7 @@ to cluster-admin. All are covered by `tests/test_conformance.py`.
 
 - **Built-in roles are resolved.** A ClusterRoleBinding to the built-in
   `cluster-admin` scored 100/100. The upstream rules of 31 default roles now ship
-  with the package (`src/bastion/data/`).
+  with the package (`src/permtrail/data/`).
 - **Implicit groups.** Grants to `system:serviceaccounts[:ns]`,
   `system:authenticated` and `system:masters` reach their members.
 - **Undeclared ServiceAccounts** that a binding or workload names are part of the
@@ -65,7 +71,7 @@ to cluster-admin. All are covered by `tests/test_conformance.py`.
 
 ### Added
 
-- **`bastion fix`**, and a *Where to start* section in reports: the bindings that
+- **`permtrail fix`**, and a *Where to start* section in reports: the bindings that
   close the most routes, each measured by re-running the analysis.
 - **Rules E15** (namespace labels), **E16** (custom resources that act through a
   controller), **X1** (internet-facing workload starts a path) and **C1** (cloud
@@ -74,11 +80,11 @@ to cluster-admin. All are covered by `tests/test_conformance.py`.
   rules. See `docs/CONFIGURATION.md`.
 - **`--baseline`**, **`--strict`**, and `--to cloud`.
 - **Markdown output** for `scan` and `diff`, escaped for use in pull-request comments.
-- **`bastion graph`**: BloodHound OpenGraph, Graphviz DOT and JSON.
+- **`permtrail graph`**: BloodHound OpenGraph, Graphviz DOT and JSON.
 - **Escalation conformance suite**: 22 tool-neutral cases with safe neighbours.
 - `diff` reports findings that became more urgent, and `--fail-on-new` counts them.
 - JSON report: `fixPlan`, `suppressed`, and a `fingerprint` on each finding. The
-  schema stays `bastion-report/1`; existing fields are unchanged.
+  schema stays `permtrail-report/1`; existing fields are unchanged.
 
 ### Changed
 
@@ -116,7 +122,7 @@ the change.
 
 ### Packaged as a product (src/ layout, examples, docs site, community files)
 
-- **src/ layout.** The package moved to `src/bastion/` — the modern packaging
+- **src/ layout.** The package moved to `src/permtrail/` — the modern packaging
   default that prevents tests from importing the un-installed source tree. All
   590+ tests, the wheel build, mypy, and coverage verified under the new layout.
 - **`examples/`** — a self-contained vulnerable manifest set and its hardened
@@ -134,7 +140,7 @@ the change.
 ### Remediation synthesis
 
 Every escalation finding now carries a labelled least-privilege **suggestion**,
-synthesised from the offending rule (`bastion/rules/remediation.py`): a narrowed
+synthesised from the offending rule (`permtrail/rules/remediation.py`): a narrowed
 rule (with a concrete YAML snippet) for a wildcard verb/resource or an
 un-`resourceNames`'d Secret/ConfigMap read, and a removal recommendation for an
 RBAC write. It is explicitly "a starting point, not a drop-in" — the complete
@@ -143,11 +149,11 @@ minimal Role needs the workload's real usage, which manifests don't fully reveal
 
 ### E6/E7 privilege-escalation prevention is now a computed result
 
-The `escalate`-verb check is no longer a pure heuristic. Bastion computes whether
+The `escalate`-verb check is no longer a pure heuristic. Permtrail computes whether
 the subject already holds cluster-admin-equivalent permissions (`*`/`*`/`*`) in
 the scanned manifests and states the prevention outcome accordingly — decided for
 the cluster-admin case, with an honest scoped assumption otherwise. The report
-now says "Bastion computed that…" instead of "confirm whether that check applies."
+now says "Permtrail computed that…" instead of "confirm whether that check applies."
 The general non-admin-role delta remains future work (see `docs/ROADMAP.md`).
 
 ### Admission scope: Kyverno match/exclude namespaces
@@ -167,7 +173,7 @@ head-to-head on the same corpus (`docs/COMPARISON.md`): checkov scans the charts
 fine (405 resources, 366 failed checks, ~58 RBAC-relevant) but emits zero
 escalation *paths*; the earlier "0 resources" was a cross-drive tooling artefact,
 now corrected. Includes a verified scope example — checkov flags a namespaced
-RoleBinding as "read all secrets"; Bastion's E4 correctly scopes it to one
+RoleBinding as "read all secrets"; Permtrail's E4 correctly scopes it to one
 namespace.
 
 ### Admission detection now parses policy rules, not just presence
@@ -177,7 +183,7 @@ used to be silenced by the mere *presence* of any Kyverno or Gatekeeper resource
 — including one in audit mode, or one that constrained something unrelated like
 required labels. That is a false negative: it hid a real node-breach path behind
 a policy that would never stop it. Admission detection now parses each policy's
-**mode** and **target**, so E2 is silenced only by a policy Bastion can prove
+**mode** and **target**, so E2 is silenced only by a policy Permtrail can prove
 blocks a privileged pod:
 
 - a Kyverno `(Cluster)Policy` in `Enforce` mode (top-level or per-rule
@@ -201,16 +207,16 @@ it invents an escalation path — so this is the function most worth fuzzing.
 
 ### Packaging and distribution
 
-- Published as **`bastion-k8s`** on PyPI; install name reconciled everywhere.
+- Published as **`permtrail`** on PyPI; install name reconciled everywhere.
 - **`Dockerfile`** — a minimal, non-root, offline scanner image.
 - **`action.yml`** — a reusable GitHub Action wrapping the diff/scan gate.
-- **`.pre-commit-config.yaml`** — local lint/type/gate hooks, including Bastion
+- **`.pre-commit-config.yaml`** — local lint/type/gate hooks, including Permtrail
   gating its own escalation fixture.
 - **`.github/workflows/release.yml`** — tag → build → offline-verify → publish
   via PyPI Trusted Publishing (no long-lived token).
 - **`docs/ROADMAP.md`** — a complete, honest ledger of remaining gaps,
   approximations, and deliberate boundaries.
-- Placeholder repository URLs corrected to `mk12002/Bastion`; the two README
+- Placeholder repository URLs corrected to `mk12002/permtrail`; the two README
   hero diagrams moved into `docs/images/` (one generator, one drift guard).
 
 ### Correctness notes made explicit
@@ -222,7 +228,7 @@ tokens are not stored in a readable Secret); E6/E7 use the `escalate` verb as a
 
 ### Calibrated against real charts
 
-Ran Bastion over 9 real public Helm charts (368 rendered manifests:
+Ran Permtrail over 9 real public Helm charts (368 rendered manifests:
 argo-cd, kube-prometheus-stack, kyverno, cert-manager, ingress-nginx, and
 others). Full results in `docs/CALIBRATION.md`; head-to-head vs kube-score and
 checkov in `docs/COMPARISON.md`. The exercise found and fixed three real bugs:
@@ -302,7 +308,7 @@ First release. Everything below is new.
 - **Isolation N1–N3** and **hygiene H1–H5.**
 - **Cross-linkage:** a pod-security finding on a workload whose ServiceAccount
   lies on an escalation path is promoted one priority level.
-- Every rule carries a **false-positive note**, printed by `bastion rules list`
+- Every rule carries a **false-positive note**, printed by `permtrail rules list`
   and embedded in every report.
 - Every escalation finding names **the exact rule and binding to delete.**
 
@@ -321,14 +327,14 @@ First release. Everything below is new.
 
 ### Interfaces
 
-- `bastion scan` with JSON, self-contained HTML (inline SVG path diagrams, no
+- `permtrail scan` with JSON, self-contained HTML (inline SVG path diagrams, no
   JavaScript, no external requests) and SARIF 2.1.0 output.
-- `bastion paths --from <subject> --to <terminal>` — the focused query.
-- `bastion diff <baseline> <candidate>` — newly introduced escalation paths
+- `permtrail paths --from <subject> --to <terminal>` — the focused query.
+- `permtrail diff <baseline> <candidate>` — newly introduced escalation paths
   between two manifest trees, with `--fail-on-new-path` and `--fail-on-new`.
   Identity is by fingerprint, so line shifts and file renames do not manufacture
   findings.
-- `bastion rules list` — the full catalog with false-positive notes.
+- `permtrail rules list` — the full catalog with false-positive notes.
 - `--fail-on P0..P3` merge gate; exit codes 0/1/2.
 
 ### Guarantees
@@ -362,5 +368,5 @@ First release. Everything below is new.
   justification names both preconditions, rather than modelled as hyperedges.
 - Rules are Python, not a user-editable policy language.
 
-[Unreleased]: https://github.com/mk12002/Bastion/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/mk12002/Bastion/releases/tag/v0.1.0
+[Unreleased]: https://github.com/mk12002/permtrail/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/mk12002/permtrail/releases/tag/v0.1.0

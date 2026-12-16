@@ -1,7 +1,7 @@
 # E6 — binding creation and the escalate verb.
 #
 # `tenant-operator` can create ClusterRoleBindings but has no escalate verb, so
-# Kubernetes' privilege-escalation prevention still applies and Bastion reports
+# Kubernetes' privilege-escalation prevention still applies and Permtrail reports
 # MEDIUM confidence with the caveat spelled out.
 #
 # `platform-operator` also holds escalate, which switches that check off, so the

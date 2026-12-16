@@ -24,11 +24,11 @@ htmlcov/
 # Docs site build, scan outputs, local venvs
 site/
 _site/
-bastion-report/
+permtrail-report/
 .venv/
 venv/
 
 # Not needed to build or run the tool
-bastion_breakdown/
+permtrail_breakdown/
 paper/
 mkdocs.yml

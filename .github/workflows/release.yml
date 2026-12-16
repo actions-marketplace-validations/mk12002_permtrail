@@ -5,8 +5,8 @@ name: release
 #
 # Uses PyPI Trusted Publishing (OIDC) — no long-lived API token in secrets.
 # Configure the trusted publisher once at
-# https://pypi.org/manage/project/bastion-k8s/settings/publishing/ with:
-#   owner: mk12002   repo: Bastion   workflow: release.yml   environment: pypi
+# https://pypi.org/manage/project/permtrail/settings/publishing/ with:
+#   owner: mk12002   repo: permtrail   workflow: release.yml   environment: pypi
 
 on:
   push:
@@ -30,8 +30,8 @@ jobs:
       # PyPI shows the README on its own, where a relative link goes nowhere.
       - name: Make README links absolute
         run: |
-          blob="https://github.com/mk12002/Bastion/blob/main"
-          raw="https://raw.githubusercontent.com/mk12002/Bastion/main"
+          blob="https://github.com/mk12002/permtrail/blob/main"
+          raw="https://raw.githubusercontent.com/mk12002/permtrail/main"
           sed -i -E \
             -e "s#src=\"docs/#src=\"$raw/docs/#g" \
             -e "s#\]\(([A-Za-z][A-Za-z0-9_./-]*)(\#[a-z-]+)?\)#]($blob/\1\2)#g" \
@@ -62,7 +62,7 @@ jobs:
               def __init__(self, *a, **k):
                   raise OSError("network disabled during release verification")
           socket.socket = Blocked
-          from bastion.cli import main
+          from permtrail.cli import main
           sys.exit(main(["scan", "tests/fixtures/chain", "--format", "json", "--out", "./rel"]))
           PY
 
@@ -101,7 +101,7 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ACTOR: ${{ github.actor }}
         run: |
-          image="ghcr.io/mk12002/bastion"
+          image="ghcr.io/mk12002/permtrail"
           version="${GITHUB_REF_NAME#v}"
           docker build -t "$image:$version" -t "$image:latest" .
           docker run --rm --network none --read-only \

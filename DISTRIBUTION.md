@@ -9,18 +9,21 @@ Legend: ⬜ to do · 🔗 where · 💡 how
 
 ## 0. One-time account setup (do once, ever)
 
-- ℹ️ **Package name.** `bastion` alone cannot be used: PyPI refuses names of standard
-  library modules, and Python 2 had one called `Bastion`. `bastion-k8s` is free.
+- ⬜ **Rename the GitHub repository** to `permtrail` (Settings → General), then run
+  `git remote set-url origin https://github.com/mk12002/permtrail.git`. Every link,
+  the image name, the docs address and the Action reference already use the new name.
+- ⬜ **Claim the name on PyPI** soon. `permtrail` was free in December 2026, and PyPI
+  reserves a name only once something is registered under it.
 - ⬜ **PyPI Trusted Publisher**
-  🔗 <https://pypi.org/manage/project/bastion-k8s/settings/publishing/>
-  💡 Add a publisher: owner `mk12002`, repo `Bastion`, workflow `release.yml`,
+  🔗 <https://pypi.org/manage/project/permtrail/settings/publishing/>
+  💡 Add a publisher: owner `mk12002`, repo `permtrail`, workflow `release.yml`,
   environment `pypi`. (You may need to register the project name first by doing a
   manual `twine upload` of the first build, or reserve it.) This lets
   `release.yml` publish with no stored token.
 
 - ⬜ **Zenodo ↔ GitHub**
   🔗 <https://zenodo.org> → sign in with GitHub → **Settings → GitHub**
-  💡 Find `mk12002/Bastion` and flip the switch **On**. Do this **before** you
+  💡 Find `mk12002/permtrail` and flip the switch **On**. Do this **before** you
   publish the release in step 2 — Zenodo only archives releases created while the
   switch is on.
 
@@ -41,7 +44,7 @@ Legend: ⬜ to do · 🔗 where · 💡 how
 ## 1. Cut the version (in the repo, then push)
 
 - ⬜ Confirm the version is what you want in `pyproject.toml`,
-  `src/bastion/__init__.py`, `CITATION.cff`, `.zenodo.json` (all currently `0.1.0`).
+  `src/permtrail/__init__.py`, `CITATION.cff`, `.zenodo.json` (all currently `0.1.0`).
 - ⬜ In `CHANGELOG.md`, move the `## [Unreleased]` block under
   `## [0.1.0] — <today>` and add the compare/tag links at the bottom.
 - ⬜ Commit, then tag and push:
@@ -52,7 +55,7 @@ Legend: ⬜ to do · 🔗 where · 💡 how
   ```
   💡 The tag push triggers `.github/workflows/release.yml`: it builds the wheel,
   verifies it runs a full **offline** scan, checks the tag matches the version,
-  publishes to PyPI, and pushes `ghcr.io/mk12002/bastion`. After the first push,
+  publishes to PyPI, and pushes `ghcr.io/mk12002/permtrail`. After the first push,
   make the package public under your profile → **Packages**. Watch it under the repo's **Actions** tab.
 
 Full detail: [`RELEASING.md`](RELEASING.md).
@@ -84,13 +87,13 @@ Full detail: [`RELEASING.md`](RELEASING.md).
 
 ## 4. Verify the public surface
 
-- ⬜ **PyPI page** live: <https://pypi.org/project/bastion-k8s/> — try
-  `pip install bastion-k8s` in a clean venv and run `bastion version`.
+- ⬜ **PyPI page** live: <https://pypi.org/project/permtrail/> — try
+  `pip install permtrail` in a clean venv and run `permtrail version`.
 - ⬜ **Container image** works:
-  `docker run --rm ghcr.io/mk12002/bastion:0.1.0 version`.
-- ⬜ **README and recipes**: replace `mk12002/Bastion@main` with `@v0.1.0` and drop
+  `docker run --rm ghcr.io/mk12002/permtrail:0.1.0 version`.
+- ⬜ **README and recipes**: replace `mk12002/permtrail@main` with `@v0.1.0` and drop
   the "not on PyPI until" note.
-- ⬜ **Docs site** live: `https://mk12002.github.io/Bastion/` (a few minutes after
+- ⬜ **Docs site** live: `https://mk12002.github.io/permtrail/` (a few minutes after
   the `docs` workflow finishes).
 - ⬜ **Cite this repository** button shows on the repo home (from `CITATION.cff`).
 - ⬜ **Badges** green in the README (CI, and now DOI).
@@ -99,7 +102,7 @@ Full detail: [`RELEASING.md`](RELEASING.md).
 
 ## 5. Research paper (optional, when you want the "researcher" tier)
 
-- ⬜ 💡 Build the PDF: `pandoc paper/bastion.md -o bastion.pdf --pdf-engine=xelatex`.
+- ⬜ 💡 Build the PDF: `pandoc paper/permtrail.md -o permtrail.pdf --pdf-engine=xelatex`.
 - ⬜ Fill the author block, affiliation/ORCID, and references; cross-check every
   number against `docs/CALIBRATION.md` and `docs/COMPARISON.md`.
 - ⬜ 🔗 Submit to **arXiv** (`cs.CR` or `cs.SE`) — <https://arxiv.org/submit>. A

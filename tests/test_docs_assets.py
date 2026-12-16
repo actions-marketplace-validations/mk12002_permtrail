@@ -237,7 +237,7 @@ def test_readme_states_the_limitations():
 
 
 def test_readme_documents_every_escalation_rule():
-    from bastion.rules import catalog
+    from permtrail.rules import catalog
 
     text = README.read_text(encoding="utf-8")
     for spec in catalog.ESCALATION_RULES:
@@ -248,7 +248,7 @@ def test_sample_reports_are_the_real_thing():
     import json
 
     document = json.loads((SAMPLES / "chain-report.json").read_text(encoding="utf-8"))
-    assert document["schema"] == "bastion-report/1"
+    assert document["schema"] == "permtrail-report/1"
     assert document["summary"]["criticalPathCount"] > 0
     assert document["escalationPaths"], "the sample must actually contain a path"
     for path in document["escalationPaths"]:
@@ -265,10 +265,10 @@ def test_sample_reports_are_the_real_thing():
 
 def test_transcripts_show_real_output():
     paths = (SAMPLES / "paths-transcript.txt").read_text(encoding="utf-8")
-    assert "bastion paths" in paths
+    assert "permtrail paths" in paths
     assert "4 step(s)" in paths
     assert "evidence:" in paths
 
     diff_text = (SAMPLES / "diff-transcript.txt").read_text(encoding="utf-8")
-    assert "bastion diff" in diff_text
+    assert "permtrail diff" in diff_text
     assert "Introduced paths" in diff_text

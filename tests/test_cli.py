@@ -8,8 +8,8 @@ import re
 
 import pytest
 
-from bastion.cli import EXIT_GATE, EXIT_OK, EXIT_USAGE, main
-from bastion.rules import catalog
+from permtrail.cli import EXIT_GATE, EXIT_OK, EXIT_USAGE, main
+from permtrail.rules import catalog
 
 from .conftest import FIXTURES
 
@@ -32,7 +32,7 @@ def fixture_arg(name: str) -> str:
 def test_version():
     code, out, _ = run("version")
     assert code == EXIT_OK
-    assert out.startswith("bastion ")
+    assert out.startswith("permtrail ")
 
 
 def test_no_command_prints_help():
@@ -58,9 +58,9 @@ def test_scan_writes_all_three_formats(tmp_path):
     )
     assert code == EXIT_OK
     written = sorted(p.name for p in tmp_path.iterdir())
-    assert written == ["bastion-report.html", "bastion-report.json", "bastion-report.sarif.json"]
-    assert (tmp_path / "bastion-report.json").read_text(encoding="utf-8").startswith("{")
-    assert (tmp_path / "bastion-report.html").read_text(encoding="utf-8").startswith("<!DOCTYPE")
+    assert written == ["permtrail-report.html", "permtrail-report.json", "permtrail-report.sarif.json"]
+    assert (tmp_path / "permtrail-report.json").read_text(encoding="utf-8").startswith("{")
+    assert (tmp_path / "permtrail-report.html").read_text(encoding="utf-8").startswith("<!DOCTYPE")
     assert "Wrote:" in out
 
 
@@ -73,7 +73,7 @@ def test_scan_quiet_suppresses_the_summary(tmp_path):
 def test_scan_to_stdout():
     code, out, _ = run("scan", fixture_arg("escalation"), "--format", "json", "--stdout")
     assert code == EXIT_OK
-    assert json.loads(out)["schema"] == "bastion-report/1"
+    assert json.loads(out)["schema"] == "permtrail-report/1"
 
 
 def test_stdout_rejects_format_all():

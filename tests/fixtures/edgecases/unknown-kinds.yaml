@@ -1,4 +1,4 @@
-# CRDs and kinds Bastion does not model. These must be counted and skipped
+# CRDs and kinds Permtrail does not model. These must be counted and skipped
 # without error, never guessed at.
 ---
 apiVersion: cert-manager.io/v1

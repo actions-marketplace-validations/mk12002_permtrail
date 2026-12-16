@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from bastion.core.models import Confidence, Priority, Severity
+from permtrail.core.models import Confidence, Priority, Severity
 
 from .conftest import findings_for, report, rule_ids
 
@@ -113,8 +113,8 @@ def test_h5_ignores_the_intended_discovery_binding():
 
     from ruamel.yaml import YAML
 
-    from bastion.parsers import loader
-    from bastion.parsers.rbac import build_rbac_index
+    from permtrail.parsers import loader
+    from permtrail.parsers.rbac import build_rbac_index
 
     text = """
 apiVersion: rbac.authorization.k8s.io/v1
@@ -131,7 +131,7 @@ roleRef:
     index = build_rbac_index(documents)
     # The binding resolves to nothing here (the role is not in the input), but
     # the point is that H5 must skip discovery roles by name.
-    from bastion.parsers.rbac import DISCOVERY_ROLES
+    from permtrail.parsers.rbac import DISCOVERY_ROLES
 
     assert "system:public-info-viewer" in DISCOVERY_ROLES
     assert index.bindings[0].role_name in DISCOVERY_ROLES
@@ -151,8 +151,8 @@ def test_ignore_system_is_on_by_default_and_can_be_turned_off():
 
     from ruamel.yaml import YAML
 
-    from bastion.parsers import loader
-    from bastion.parsers.rbac import build_rbac_index
+    from permtrail.parsers import loader
+    from permtrail.parsers.rbac import build_rbac_index
 
     text = """
 apiVersion: rbac.authorization.k8s.io/v1

@@ -1,6 +1,6 @@
 # E2 — pod creation reaches the node when nothing in the input enforces pod
 # security. Note the absence of a pod-security.kubernetes.io/enforce label:
-# that absence is the whole rule, and Bastion states it as an assumption.
+# that absence is the whole rule, and Permtrail states it as an assumption.
 ---
 apiVersion: v1
 kind: Namespace

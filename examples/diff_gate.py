@@ -2,7 +2,7 @@
 """The CI gate, in Python: does a change introduce a NEW route to a critical
 terminal?
 
-`bastion diff <base> <candidate>` is the recommended way to adopt Bastion — it
+`permtrail diff <base> <candidate>` is the recommended way to adopt Permtrail — it
 fails a pull request only for paths the change *introduces*, so an existing
 backlog does not block every merge. This shows the same logic through the API.
 
@@ -19,8 +19,8 @@ from __future__ import annotations
 import pathlib
 import sys
 
-from bastion.core import diff, engine
-from bastion.rules.context import AnalysisOptions
+from permtrail.core import diff, engine
+from permtrail.rules.context import AnalysisOptions
 
 HERE = pathlib.Path(__file__).parent
 

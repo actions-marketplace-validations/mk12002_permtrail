@@ -1,4 +1,4 @@
-# Contributing to Bastion
+# Contributing to Permtrail
 
 Thank you for considering it. This document covers the three things people
 actually come here to do: add an escalation rule, add a parser kind, and
@@ -29,7 +29,7 @@ Fixtures **must never** contain:
   and can never be attributed to a real party.
 
 If the guard fails on your fixture, the fix is never an exception. Express the
-misconfiguration declaratively instead. **Bastion reports the path; it never
+misconfiguration declaratively instead. **Permtrail reports the path; it never
 walks it, and neither do its fixtures.**
 
 ---
@@ -41,7 +41,7 @@ semantics. Five steps.
 
 ### 1. Write the catalog entry
 
-In [`src/bastion/rules/catalog.py`](src/bastion/rules/catalog.py), append to
+In [`src/permtrail/rules/catalog.py`](src/permtrail/rules/catalog.py), append to
 `ESCALATION_RULES`:
 
 ```python
@@ -63,14 +63,14 @@ positive for is a rule you have not thought about hard enough.
 
 ### 2. Give it a base priority
 
-In [`src/bastion/core/risk.py`](src/bastion/core/risk.py), add an entry to
+In [`src/permtrail/core/risk.py`](src/permtrail/core/risk.py), add an entry to
 `BASE_PRIORITY`. If the rule is P0 when cluster-scoped, add it to
 `CLUSTER_SCOPED_P0_RULES` too. A rule with no documented base priority fails
 `tests/test_risk.py`.
 
 ### 3. Derive the edge
 
-In [`src/bastion/rules/escalation.py`](src/bastion/rules/escalation.py):
+In [`src/permtrail/rules/escalation.py`](src/permtrail/rules/escalation.py):
 
 ```python
 E17_COMBOS: tuple[tuple[str, str, str], ...] = (
@@ -120,7 +120,7 @@ ServiceAccounts are worth becoming.
   ignores narrowing for your verb (as it does for `create`), say so in the
   finding's details, as E1 does.
 - **Be honest about confidence.** If the escalation needs a second permission,
-  or a cluster property Bastion cannot see, use `MEDIUM` or `LOW` and state the
+  or a cluster property Permtrail cannot see, use `MEDIUM` or `LOW` and state the
   precondition in the justification. See E11 and E14 for the pattern.
 
 ### 4. Add a fixture and tests
@@ -162,7 +162,7 @@ is least-privilege by construction; a scan of it must produce **zero** findings.
 ## Adding a workload kind
 
 One line, by design. In
-[`src/bastion/parsers/workloads.py`](src/bastion/parsers/workloads.py):
+[`src/permtrail/parsers/workloads.py`](src/permtrail/parsers/workloads.py):
 
 ```python
 POD_SPEC_PATHS: dict[str, tuple[str, ...]] = {
@@ -180,12 +180,12 @@ cross-linkage — starts working immediately. Add one workload of that kind to
 
 ## Adding a resource kind
 
-Kinds Bastion does not model are counted and skipped, never guessed at. To model
+Kinds Permtrail does not model are counted and skipped, never guessed at. To model
 a new one:
 
 1. Parse it in the relevant `parsers/` module into a normalised dataclass that
    carries an `Evidence`.
-2. Add the kind to `KNOWN_KINDS` in `src/bastion/core/engine.py` so it stops being
+2. Add the kind to `KNOWN_KINDS` in `src/permtrail/core/engine.py` so it stops being
    reported as unknown.
 3. Wire it into `AnalysisContext` if rules need to query it.
 
@@ -195,7 +195,7 @@ a new one:
 
 After a Kubernetes minor release, run `python tools/generate_builtin_roles.py` (see
 its docstring for the input file) and commit the regenerated
-`src/bastion/data/builtin_cluster_roles.json`.
+`src/permtrail/data/builtin_cluster_roles.json`.
 
 ---
 
@@ -205,14 +205,14 @@ its docstring for the input file) and commit the regenerated
 pip install -e ".[dev]"
 
 pytest                                    # the suite
-pytest --cov=bastion --cov-branch --cov-report=term-missing   # CI requires 95%
+pytest --cov=permtrail --cov-branch --cov-report=term-missing   # CI requires 95%
 ruff check . --fix
-mypy src/bastion
+mypy src/permtrail
 python tools/generate_docs_assets.py      # after changing report rendering
 ```
 
 Everything must pass before a PR merges. CI runs the same commands on Python 3.11 to
-3.13 and on Windows, plus a dogfood step where Bastion scans its own fixtures and asserts the
+3.13 and on Windows, plus a dogfood step where Permtrail scans its own fixtures and asserts the
 expected exit codes.
 
 ### Non-negotiables
@@ -227,7 +227,7 @@ good argument rather than a fix to the test:
   Sort before you expand; never iterate a `set` or `dict` into report output.
 - **Every edge justified.** No exceptions; the model raises without one.
 - **Every finding traceable** to a real file and a real line.
-- **Honest confidence.** If an escalation depends on something Bastion cannot
+- **Honest confidence.** If an escalation depends on something Permtrail cannot
   see, that belongs in the justification and in the confidence level.
 - **The hardened fixture stays silent.**
 
@@ -243,7 +243,7 @@ regenerate and commit them in the same PR;
 
 ## Reporting a finding in someone else's project
 
-If Bastion finds a genuinely exploitable escalation path in a real project's
+If Permtrail finds a genuinely exploitable escalation path in a real project's
 shipped manifests:
 
 - **Disclose privately to those maintainers first.** Use their security policy.

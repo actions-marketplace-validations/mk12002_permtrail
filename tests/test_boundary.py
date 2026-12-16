@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from bastion.core import diff, engine
-from bastion.core.models import NodeType, Priority
+from permtrail.core import diff, engine
+from permtrail.core.models import NodeType, Priority
 
 ADMIN_WEB = """
 apiVersion: v1

@@ -1,17 +1,17 @@
 # Benchmarks
 
-The claim "Bastion finds escalation paths a linter can't" is only worth anything
+The claim "Permtrail finds escalation paths a linter can't" is only worth anything
 with evidence. This is the evidence — reproducible, on real public software, with
 the method written down so anyone can re-run it.
 
 ## Conformance: every documented RBAC risk
 
-The [escalation conformance suite](https://github.com/mk12002/Bastion/tree/main/tests/fixtures/conformance)
+The [escalation conformance suite](https://github.com/mk12002/permtrail/tree/main/tests/fixtures/conformance)
 holds small manifests for 21 ways to escalate through RBAC, taken from the
 Kubernetes
 [RBAC good practices](https://kubernetes.io/docs/concepts/security/rbac-good-practices/)
 and later additions, plus a trap that only looks like one. Each has a safe
-neighbour that must stay silent. Bastion's CI checks all of them in both
+neighbour that must stay silent. Permtrail's CI checks all of them in both
 directions on every commit, and the manifests work with any analyser.
 
 ## Speed
@@ -30,7 +30,7 @@ to nine times and took 17 seconds in total at 1,000 workloads.
 
 ## Calibration: nine real Helm charts
 
-Bastion was run over **374 rendered manifests** from nine widely-used public Helm
+Permtrail was run over **374 rendered manifests** from nine widely-used public Helm
 charts (argo-cd, kube-prometheus-stack, kyverno, cert-manager, argo-workflows,
 ingress-nginx, promtail, prometheus-node-exporter, grafana), re-run in December 2026 on
 the current engine.
@@ -61,12 +61,12 @@ Same corpus, three tools:
 |---|---|---|---|
 | kube-score | 408 | 0 (no RBAC checks) | **0** |
 | checkov | 366 failed checks (405 resources) | ~58 RBAC-relevant | **0** (per-resource lints) |
-| **Bastion** | 224 | the whole tool | **72 paths** (86 escalation findings) |
+| **Permtrail** | 224 | the whole tool | **72 paths** (86 escalation findings) |
 
 The distinction is the last column: kube-score has no RBAC checks; checkov *does*
 and they fire — but neither resolves a **subject → cluster-admin chain**. A
 verified scope example: checkov flags a *namespaced* RoleBinding as "read all
-secrets"; Bastion's E4 correctly scopes it to one namespace and produces no path
+secrets"; Permtrail's E4 correctly scopes it to one namespace and produces no path
 to the cluster-secrets terminal.
 
 Full method and numbers: **[COMPARISON.md](../COMPARISON.md)**.
@@ -74,7 +74,7 @@ Full method and numbers: **[COMPARISON.md](../COMPARISON.md)**.
 ## Reproduce it yourself
 
 ```bash
-# 1. Render a corpus (helm required; Bastion refuses unrendered templates)
+# 1. Render a corpus (helm required; Permtrail refuses unrendered templates)
 mkdir -p corpus
 for chart in argo/argo-cd prometheus-community/kube-prometheus-stack \
              jetstack/cert-manager kyverno/kyverno grafana/grafana; do

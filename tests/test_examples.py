@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from bastion.core import engine
-from bastion.rules.context import AnalysisOptions
+from permtrail.core import engine
+from permtrail.rules.context import AnalysisOptions
 
 REPO = Path(__file__).resolve().parent.parent
 EXAMPLES = REPO / "examples"

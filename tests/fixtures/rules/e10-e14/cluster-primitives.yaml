@@ -2,7 +2,7 @@
 #
 # Every grant below uses a ClusterRoleBinding, deliberately: a RoleBinding
 # cannot grant access to a cluster-scoped resource however permissive the
-# ClusterRole it names, and tests/test_escalation.py asserts that Bastion
+# ClusterRole it names, and tests/test_escalation.py asserts that Permtrail
 # refuses to pretend otherwise.
 ---
 apiVersion: v1

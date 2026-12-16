@@ -1,6 +1,6 @@
 """Edge cases: odd input, hostile input, and input at scale.
 
-The contract these tests defend is simple: Bastion degrades, it does not crash,
+The contract these tests defend is simple: Permtrail degrades, it does not crash,
 and it never guesses at input it could not read.
 """
 
@@ -10,9 +10,9 @@ import time
 
 import pytest
 
-from bastion.core import engine
-from bastion.parsers import loader
-from bastion.rules.context import AnalysisOptions
+from permtrail.core import engine
+from permtrail.parsers import loader
+from permtrail.rules.context import AnalysisOptions
 
 from .conftest import FIXED_TIMESTAMP, findings_for, fixture, report, rule_ids
 
@@ -329,7 +329,7 @@ def test_discovery_order_is_deterministic(tmp_path):
 # --------------------------------------------------------------------------
 
 
-#: Modules Bastion must never import. Anything that can open a socket, start a
+#: Modules Permtrail must never import. Anything that can open a socket, start a
 #: process, or talk to a Kubernetes API belongs here.
 BANNED_IMPORTS = frozenset(
     {
@@ -348,20 +348,20 @@ BANNED_CALLS = frozenset({"eval", "exec", "compile", "__import__", "breakpoint"}
 BANNED_ATTRIBUTE_CALLS = frozenset({"system", "popen", "spawnl", "spawnv", "execv", "execve"})
 
 
-def _bastion_modules():
+def _permtrail_modules():
     import pathlib
 
-    import bastion
+    import permtrail
 
     # Derive the package directory from the import, so this holds under any
     # layout (src/ or flat) and never silently walks a path that no longer exists.
-    package = pathlib.Path(bastion.__file__).resolve().parent
+    package = pathlib.Path(permtrail.__file__).resolve().parent
     modules = sorted(package.rglob("*.py"))
-    assert modules, "no bastion modules found — the guarantee test would check nothing"
+    assert modules, "no permtrail modules found — the guarantee test would check nothing"
     return modules
 
 
-def test_bastion_imports_nothing_that_can_reach_a_cluster_or_a_socket():
+def test_permtrail_imports_nothing_that_can_reach_a_cluster_or_a_socket():
     """The files-only guarantee, enforced structurally rather than asserted.
 
     Checked on the parsed syntax tree, so prose in a docstring that *mentions*
@@ -370,7 +370,7 @@ def test_bastion_imports_nothing_that_can_reach_a_cluster_or_a_socket():
     import ast
 
     offenders: list[str] = []
-    for module in _bastion_modules():
+    for module in _permtrail_modules():
         tree = ast.parse(module.read_text(encoding="utf-8"), filename=str(module))
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
@@ -385,11 +385,11 @@ def test_bastion_imports_nothing_that_can_reach_a_cluster_or_a_socket():
     assert offenders == [], f"forbidden import: {offenders}"
 
 
-def test_bastion_never_turns_data_into_code_or_processes():
+def test_permtrail_never_turns_data_into_code_or_processes():
     import ast
 
     offenders: list[str] = []
-    for module in _bastion_modules():
+    for module in _permtrail_modules():
         tree = ast.parse(module.read_text(encoding="utf-8"), filename=str(module))
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
@@ -402,12 +402,12 @@ def test_bastion_never_turns_data_into_code_or_processes():
     assert offenders == [], f"forbidden call: {offenders}"
 
 
-def test_bastion_opens_no_file_for_writing_outside_the_cli():
+def test_permtrail_opens_no_file_for_writing_outside_the_cli():
     """Only the CLI writes, and only to the directory it was told to."""
     import ast
 
     offenders: list[str] = []
-    for module in _bastion_modules():
+    for module in _permtrail_modules():
         if module.name == "cli.py":
             continue
         tree = ast.parse(module.read_text(encoding="utf-8"), filename=str(module))

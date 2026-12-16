@@ -1,8 +1,8 @@
 cff-version: 1.2.0
-message: "If you use Bastion in your work, please cite it as below."
-title: "Bastion: a Kubernetes RBAC and pod-security attack-path analyzer"
+message: "If you use Permtrail in your work, please cite it as below."
+title: "Permtrail: a Kubernetes RBAC and pod-security attack-path analyzer"
 abstract: >-
-  Bastion is an offline, deterministic static analyzer that reads Kubernetes
+  Permtrail is an offline, deterministic static analyzer that reads Kubernetes
   manifests and reports which identities can escalate to cluster-admin, the node,
   or cluster secrets — modelling privilege escalation as a graph problem rather
   than a per-resource checklist, with a plain-language justification and file:line
@@ -13,8 +13,8 @@ authors:
   - family-names: "Kumar"
     given-names: "Mohit"
     # orcid: "https://orcid.org/0000-0000-0000-0000"
-repository-code: "https://github.com/mk12002/Bastion"
-url: "https://github.com/mk12002/Bastion"
+repository-code: "https://github.com/mk12002/permtrail"
+url: "https://github.com/mk12002/permtrail"
 license: Apache-2.0
 version: "0.1.0"
 keywords:

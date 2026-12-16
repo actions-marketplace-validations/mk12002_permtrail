@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Regenerate ``src/bastion/data/builtin_cluster_roles.json`` from upstream.
+"""Regenerate ``src/permtrail/data/builtin_cluster_roles.json`` from upstream.
 
 Kubernetes ships a fixed set of ClusterRoles that exist in every cluster but
-almost never appear in a manifest repository. Bastion needs their rules to
+almost never appear in a manifest repository. Permtrail needs their rules to
 resolve a binding to ``cluster-admin`` or ``edit``, so they are vendored here
 from the Kubernetes source tree rather than written from memory.
 
@@ -10,7 +10,7 @@ from the Kubernetes source tree rather than written from memory.
 plugin/pkg/auth/authorizer/rbac/bootstrappolicy/testdata/cluster-roles.yaml
     python tools/generate_builtin_roles.py cluster-roles.yaml v1.36.0
 
-The upstream file is Apache-2.0 licensed, as is Bastion.
+The upstream file is Apache-2.0 licensed, as is Permtrail.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from pathlib import Path
 from ruamel.yaml import YAML
 
 REPO = Path(__file__).resolve().parent.parent
-OUTPUT = REPO / "src" / "bastion" / "data" / "builtin_cluster_roles.json"
+OUTPUT = REPO / "src" / "permtrail" / "data" / "builtin_cluster_roles.json"
 
 
 def main(argv: list[str]) -> int:

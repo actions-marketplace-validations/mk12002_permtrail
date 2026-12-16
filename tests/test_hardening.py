@@ -1,4 +1,4 @@
-"""Security hardening: Bastion reads untrusted input, so these are load-bearing.
+"""Security hardening: Permtrail reads untrusted input, so these are load-bearing.
 
 Every test here defends a property an attacker would try to break: no code
 execution, no unbounded resource use, no injection into the output, no path
@@ -16,13 +16,13 @@ from pathlib import Path
 
 import pytest
 
-from bastion.core import engine
-from bastion.core.redaction import REDACTED, redact_text, redact_value
-from bastion.emitters.html_emitter import esc, render_html
-from bastion.emitters.json_emitter import render_json
-from bastion.emitters.sarif_emitter import render_sarif
-from bastion.parsers import loader
-from bastion.rules.context import AnalysisOptions
+from permtrail.core import engine
+from permtrail.core.redaction import REDACTED, redact_text, redact_value
+from permtrail.emitters.html_emitter import esc, render_html
+from permtrail.emitters.json_emitter import render_json
+from permtrail.emitters.sarif_emitter import render_sarif
+from permtrail.parsers import loader
+from permtrail.rules.context import AnalysisOptions
 
 
 def scan_dir(path: Path) -> object:
@@ -63,7 +63,7 @@ def test_yaml_object_tags_do_not_execute_code(tmp_path):
 def test_no_unsafe_yaml_loader_is_configured():
     from ruamel.yaml import YAML
 
-    from bastion.parsers.loader import _yaml
+    from permtrail.parsers.loader import _yaml
 
     parser = _yaml()
     assert isinstance(parser, YAML)
@@ -334,11 +334,11 @@ def test_package_imports_nothing_that_opens_a_socket():
     import pathlib
 
     banned = {"socket", "http", "urllib", "requests", "httpx", "subprocess", "kubernetes"}
-    import bastion
+    import permtrail
 
     # Derive the package directory from the import, so this holds under any
     # layout (src/ or flat) and against whatever is actually installed.
-    pkg = pathlib.Path(bastion.__file__).resolve().parent
+    pkg = pathlib.Path(permtrail.__file__).resolve().parent
     offenders = []
     for module in pkg.rglob("*.py"):
         tree = ast.parse(module.read_text(encoding="utf-8"))

@@ -1,4 +1,4 @@
-# Bastion as a CI gate
+# Permtrail as a CI gate
 
 Copy-paste recipes. All of them are offline: no cluster credentials are needed
 in the job, which is the point.
@@ -11,8 +11,8 @@ There are two useful gates and they answer different questions.
 
 | Gate | Question | Use when |
 |---|---|---|
-| `bastion diff --fail-on-new-path` | *Does this change create a route that did not exist?* | Always. This is the one teams keep switched on. |
-| `bastion scan --fail-on P0` | *Is the absolute state acceptable?* | Once you have driven existing findings down, or on a new repository. |
+| `permtrail diff --fail-on-new-path` | *Does this change create a route that did not exist?* | Always. This is the one teams keep switched on. |
+| `permtrail scan --fail-on P0` | *Is the absolute state acceptable?* | Once you have driven existing findings down, or on a new repository. |
 
 Start with the diff gate. Turning on an absolute gate against an existing
 codebase produces a wall of findings on day one and gets disabled by Friday.
@@ -36,7 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: mk12002/Bastion@main   # pin a commit SHA, or a tag once released
+      - uses: mk12002/permtrail@main   # pin a commit SHA, or a tag once released
         with:
           path: manifests
           base-ref: ${{ github.base_ref }}
@@ -68,12 +68,12 @@ the job summary still work.
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install bastion-k8s
+      - run: pip install permtrail
       - name: No new routes to cluster-admin
         run: |
           git fetch --depth=1 origin "$GITHUB_BASE_REF"
           git worktree add /tmp/base FETCH_HEAD
-          bastion diff /tmp/base . --fail-on-new-path --markdown >> "$GITHUB_STEP_SUMMARY"
+          permtrail diff /tmp/base . --fail-on-new-path --markdown >> "$GITHUB_STEP_SUMMARY"
 ```
 
 ### Code scanning (SARIF)
@@ -93,20 +93,20 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: pip install bastion-k8s
+      - run: pip install permtrail
 
       # Run from the repository root, so locations match your files.
-      - run: bastion scan ./manifests --format sarif --out ./out
+      - run: permtrail scan ./manifests --format sarif --out ./out
 
       - uses: github/codeql-action/upload-sarif@v3
         with:
-          sarif_file: ./out/bastion-report.sarif.json
-          category: bastion
+          sarif_file: ./out/permtrail-report.sarif.json
+          category: permtrail
 ```
 
 ### With a Helm chart
 
-Bastion refuses to guess at unrendered templates, so render first.
+Permtrail refuses to guess at unrendered templates, so render first.
 
 ```yaml
       - uses: azure/setup-helm@v4
@@ -115,7 +115,7 @@ Bastion refuses to guess at unrendered templates, so render first.
           for chart in charts/*/; do
             helm template "$chart" > "/tmp/rendered/$(basename "$chart").yaml"
           done
-          bastion scan /tmp/rendered --format all --out ./report --fail-on P0
+          permtrail scan /tmp/rendered --format all --out ./report --fail-on P0
 ```
 
 ---
@@ -128,7 +128,7 @@ what changed:
 ```bash
 helm template app repo/chart --version 1.4.0 > old.yaml
 helm template app repo/chart --version 1.5.0 > new.yaml
-bastion diff old.yaml new.yaml --fail-on-new-path
+permtrail diff old.yaml new.yaml --fail-on-new-path
 ```
 
 Use the same values file for both. Add `--include-crds` if the chart ships
@@ -136,36 +136,36 @@ custom resources you care about. With Kustomize, use `kustomize build`.
 
 ## Auditing a running cluster
 
-Bastion never connects to one. Export what it needs and scan the file:
+Permtrail never connects to one. Export what it needs and scan the file:
 
 ```bash
 kubectl get clusterroles,clusterrolebindings,roles,rolebindings,serviceaccounts,\
 pods,deployments,statefulsets,daemonsets,jobs,cronjobs,services,ingresses,\
 networkpolicies,namespaces -A -o yaml > cluster.yaml
-bastion scan cluster.yaml
-bastion fix cluster.yaml
+permtrail scan cluster.yaml
+permtrail fix cluster.yaml
 ```
 
 The export does not include Secrets and does not need to. Treat it, and the
 report, as sensitive. Add your Kyverno or Gatekeeper policy kinds to the list so
-Bastion can see what admission control already blocks.
+Permtrail can see what admission control already blocks.
 
 ---
 
 ## GitLab CI
 
 ```yaml
-bastion:
+permtrail:
   image: python:3.12-slim
   stage: test
   script:
-    - pip install bastion-k8s
+    - pip install permtrail
     - git fetch origin "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
     - git worktree add /tmp/base "origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
-    - bastion diff /tmp/base . --fail-on-new-path
+    - permtrail diff /tmp/base . --fail-on-new-path
   artifacts:
     when: always
-    paths: [bastion-report/]
+    paths: [permtrail-report/]
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
 ```
@@ -174,8 +174,8 @@ bastion:
 
 ## pre-commit
 
-The repository ships a ready-to-use [`.pre-commit-config.yaml`](https://github.com/mk12002/Bastion/blob/main/.pre-commit-config.yaml)
-that runs ruff, mypy, and a Bastion gate on its own escalation fixture. For your
+The repository ships a ready-to-use [`.pre-commit-config.yaml`](https://github.com/mk12002/permtrail/blob/main/.pre-commit-config.yaml)
+that runs ruff, mypy, and a Permtrail gate on its own escalation fixture. For your
 own repository, the minimal hook is:
 
 ```yaml
@@ -183,9 +183,9 @@ own repository, the minimal hook is:
 repos:
   - repo: local
     hooks:
-      - id: bastion
-        name: bastion (no P0 escalation paths)
-        entry: bastion scan --quiet --fail-on P0 --format json --out /tmp/bastion
+      - id: permtrail
+        name: permtrail (no P0 escalation paths)
+        entry: permtrail scan --quiet --fail-on P0 --format json --out /tmp/permtrail
         language: system
         pass_filenames: false
         files: '\.(ya?ml)$'
@@ -201,16 +201,16 @@ Install it with `pip install pre-commit && pre-commit install`.
 stage('RBAC escalation paths') {
   steps {
     sh '''
-      pip install --quiet bastion-k8s
-      bastion scan ./manifests --format all --out ./bastion-report --fail-on P0
+      pip install --quiet permtrail
+      permtrail scan ./manifests --format all --out ./permtrail-report --fail-on P0
     '''
   }
   post {
     always {
       publishHTML(target: [
-        reportDir: 'bastion-report',
-        reportFiles: 'bastion-report.html',
-        reportName: 'Bastion escalation paths',
+        reportDir: 'permtrail-report',
+        reportFiles: 'permtrail-report.html',
+        reportName: 'Permtrail escalation paths',
         keepAll: true
       ])
     }
@@ -230,7 +230,7 @@ workaround.
 Move to `P1` once the P0s are closed.
 
 **A legitimate operator keeps tripping it.** Check the false-positive note first
-(`bastion rules list`). If the grant really is required, the right fix is usually
+(`permtrail rules list`). If the grant really is required, the right fix is usually
 to narrow it: `resourceNames`, or a RoleBinding instead of a ClusterRoleBinding. If
 you cannot, record the decision in a [suppression](CONFIGURATION.md) with a reason
 and an expiry date.
@@ -244,7 +244,7 @@ was found or a file did not parse.
 **A large monorepo is slow.** Scan the directory that changed:
 
 ```bash
-bastion scan "$(git diff --name-only origin/main | xargs -n1 dirname | sort -u | head -1)"
+permtrail scan "$(git diff --name-only origin/main | xargs -n1 dirname | sort -u | head -1)"
 ```
 
 Or lower `--max-depth`. Note the trade-off: a lower depth finds fewer paths, and
@@ -253,7 +253,7 @@ the ones it misses are the long ones — which are also the least urgent.
 **Restrict to one tenant:**
 
 ```bash
-bastion scan ./manifests --namespace team-a --namespace team-a-staging
+permtrail scan ./manifests --namespace team-a --namespace team-a-staging
 ```
 
 ---

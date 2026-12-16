@@ -2,7 +2,7 @@
 # enforced, and both ingress and egress network policy present.
 #
 # A scan of this directory must produce no finding above INFO and a high posture
-# score. If a change to Bastion makes this fixture noisy, the change is wrong.
+# score. If a change to Permtrail makes this fixture noisy, the change is wrong.
 ---
 apiVersion: v1
 kind: Namespace

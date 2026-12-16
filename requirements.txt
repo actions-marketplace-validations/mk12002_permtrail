@@ -1,4 +1,4 @@
-# Runtime dependencies for Bastion.
+# Runtime dependencies for Permtrail.
 #
 # pyproject.toml is the source of truth for packaging; this file exists for the
 # `pip install -r requirements.txt` workflow and for tooling that expects it.

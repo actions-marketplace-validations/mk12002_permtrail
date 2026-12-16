@@ -1,7 +1,7 @@
 # The hardened counterpart to vulnerable.yaml: the same two ServiceAccounts,
 # with the escalation removed. ci-runner keeps only read access to pods (no
 # create), and deployer's Secret read is confined to one named Secret with
-# resourceNames. Bastion should report NO path from ci-runner to cluster secrets.
+# resourceNames. Permtrail should report NO path from ci-runner to cluster secrets.
 ---
 apiVersion: v1
 kind: Namespace

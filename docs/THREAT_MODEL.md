@@ -1,14 +1,14 @@
-# Bastion's threat model — for Bastion itself
+# Permtrail's threat model — for Permtrail itself
 
 This is not a threat model of Kubernetes. It is a threat model of **the tool**:
-Bastion reads files it did not write, in environments where the files may be
+Permtrail reads files it did not write, in environments where the files may be
 hostile, and it is often run by CI with credentials in the environment. This
 document states what it does with that input, what it guarantees, and how each
 guarantee is enforced rather than merely intended.
 
 ---
 
-## What Bastion is trusted to do
+## What Permtrail is trusted to do
 
 | | |
 |---|---|
@@ -22,11 +22,11 @@ guarantee is enforced rather than merely intended.
 
 ## Guarantees, and how each one is enforced
 
-### 1. Bastion never contacts a cluster
+### 1. Permtrail never contacts a cluster
 
 There is no kubeconfig handling, no API client, and no HTTP code in the package.
 This is enforced by `tests/test_edgecases.py`, which parses the abstract syntax
-tree of every module in `bastion/` and fails on any import of `socket`, `ssl`,
+tree of every module in `permtrail/` and fails on any import of `socket`, `ssl`,
 `http`, `urllib`, `requests`, `httpx`, `kubernetes`, or a dozen others.
 
 An AST check rather than a text search, deliberately: a `grep` for `import
@@ -34,10 +34,10 @@ socket` is defeated by `__import__("soc" + "ket")`, and a docstring that merely
 *mentions* kubeconfig trips it for no reason.
 
 **Why it matters:** a security tool that reaches out to a cluster becomes a
-credential-using component, and then it needs its own RBAC review. Bastion
+credential-using component, and then it needs its own RBAC review. Permtrail
 avoids the entire category.
 
-### 2. Bastion never executes what it reads
+### 2. Permtrail never executes what it reads
 
 Manifests are parsed as data. There is no `eval`, no `exec`, no `compile`, no
 `__import__`, no `subprocess`, no `os.system`. The same AST check enforces this.
@@ -47,9 +47,9 @@ arbitrary Python objects — the deserialisation-to-object-instantiation class o
 YAML vulnerability does not apply. Duplicate keys are tolerated rather than
 fatal, because a real export sometimes has them and a crashed scan helps nobody.
 
-### 3. Bastion never generates attack tooling
+### 3. Permtrail never generates attack tooling
 
-Bastion identifies escalation chains. It does not walk them. There is no code in
+Permtrail identifies escalation chains. It does not walk them. There is no code in
 the package that acts on a cluster, and the fixtures contain no exploit tooling,
 no payloads, and no attack automation — enforced by `tests/test_inertness.py`,
 which fails the build on shell invocations, reverse-shell plumbing, container
@@ -66,7 +66,7 @@ Two independent layers:
 
 - **They are never read.** The parsers take a Secret's `metadata`, `type` and
   annotations. `data` and `stringData` are not accessed by any code path.
-- **They are scrubbed on the way out.** `bastion/core/redaction.py` runs over
+- **They are scrubbed on the way out.** `permtrail/core/redaction.py` runs over
   every emitted document, replacing JWT-shaped strings, long base64 runs, and the
   values of sensitive keys with `[REDACTED]`.
 
@@ -94,13 +94,13 @@ code scanning, a dashboard — embeds it inside a `<script>` block, where a raw
 `</script>` in a resource name would otherwise break out. Tested in
 `test_hardening.py::test_json_and_sarif_remain_valid_after_html_escaping`.
 
-### 6. Bastion writes only where told
+### 6. Permtrail writes only where told
 
-Only `bastion/cli.py` writes to disk, and only into the `--out` directory (or
+Only `permtrail/cli.py` writes to disk, and only into the `--out` directory (or
 stdout). A test walks the AST of every other module and fails on any
 `write_text`, `write_bytes`, `mkdir`, or `unlink`.
 
-Bastion does not modify, move, or delete input. Scanning a directory leaves it
+Permtrail does not modify, move, or delete input. Scanning a directory leaves it
 byte-identical, which is also tested.
 
 ---
@@ -122,23 +122,23 @@ inert (`tests/test_plan_and_outputs.py`).
 
 | Risk | Assessment |
 |---|---|
-| **Denial of service via crafted input** | Every loop over untrusted input is bounded: a 20 MB per-file cap, a 100,000-file discovery cap, `--max-depth`, a per-terminal alternates cap, and an expansion budget on alternate paths. A YAML alias bomb ("billion laughs") is contained because the round-trip loader resolves aliases as shared references (verified bounded in `test_hardening.py`); a pathologically deep document is caught as a malformed file rather than crashing; a FIFO or device with a manifest suffix is skipped rather than blocking a read. Not eliminated: a sufficiently large *valid* input directory will be slow. Bastion is not intended to run on untrusted input as a network service. |
+| **Denial of service via crafted input** | Every loop over untrusted input is bounded: a 20 MB per-file cap, a 100,000-file discovery cap, `--max-depth`, a per-terminal alternates cap, and an expansion budget on alternate paths. A YAML alias bomb ("billion laughs") is contained because the round-trip loader resolves aliases as shared references (verified bounded in `test_hardening.py`); a pathologically deep document is caught as a malformed file rather than crashing; a FIFO or device with a manifest suffix is skipped rather than blocking a read. Not eliminated: a sufficiently large *valid* input directory will be slow. Permtrail is not intended to run on untrusted input as a network service. |
 | **A false negative read as assurance** | The most likely real harm. A clean scan means *no path was found in the manifests provided*. Mitigated by stating its assumptions in every report, in the CLI, in the HTML footer and in the README. Not eliminated: people skim. |
 | **A false positive causing a real grant to be removed** | Every finding names the exact rule and binding, cites file and line, and carries a false-positive note. Confidence is lowered when a precondition is unproven. Still, someone may delete a grant a controller needs. |
 | **Dependency compromise** | One runtime dependency (`ruamel.yaml`). Small surface, but not zero. Pin it in any environment where that matters. |
-| **Report disclosure** | A Bastion report is a map of how to escalate in your cluster. It contains no credentials, but it is sensitive. Treat it as you would an internal pentest report; do not attach it to a public issue. |
+| **Report disclosure** | A Permtrail report is a map of how to escalate in your cluster. It contains no credentials, but it is sensitive. Treat it as you would an internal pentest report; do not attach it to a public issue. |
 
 ---
 
-## Reporting a vulnerability in Bastion
+## Reporting a vulnerability in Permtrail
 
 Open a private security advisory on the repository, or contact the maintainers
-directly. Please do not open a public issue for a vulnerability in Bastion
+directly. Please do not open a public issue for a vulnerability in Permtrail
 itself.
 
-## Reporting a finding Bastion made about someone else
+## Reporting a finding Permtrail made about someone else
 
-If Bastion finds a genuinely exploitable escalation path in a real project's
+If Permtrail finds a genuinely exploitable escalation path in a real project's
 shipped manifests:
 
 1. **Disclose privately to those maintainers**, through their security policy.

@@ -1,16 +1,16 @@
-site_name: Bastion
+site_name: Permtrail
 site_description: Kubernetes RBAC and pod-security attack-path analyzer — offline, deterministic, explainable.
-site_url: https://mk12002.github.io/Bastion/
-repo_url: https://github.com/mk12002/Bastion
-repo_name: mk12002/Bastion
+site_url: https://mk12002.github.io/permtrail/
+repo_url: https://github.com/mk12002/permtrail
+repo_name: mk12002/permtrail
 copyright: Apache-2.0
 
 docs_dir: docs
 
 # Internal planning specs live in docs/ for the repo but are not user docs.
 exclude_docs: |
-  BASTION_BUILD_SPEC.md
-  BASTION_EXECUTION_PLAN.md
+  PERMTRAIL_BUILD_SPEC.md
+  PERMTRAIL_EXECUTION_PLAN.md
 
 theme:
   name: material

@@ -1,13 +1,13 @@
-# Bastion v0.1.0
+# Permtrail v0.1.0
 
-The first public release of Bastion — an **offline, deterministic** Kubernetes
+The first public release of Permtrail — an **offline, deterministic** Kubernetes
 RBAC and pod-security attack-path analyzer. It reads manifests and tells you
 which identities can reach cluster-admin, the node, or cluster secrets, and
 through what chain — with a plain-language justification and file:line evidence
 for every step.
 
 > Paste this into the GitHub Release body when you publish the `v0.1.0` tag.
-> See [`RELEASING.md`](https://github.com/mk12002/Bastion/blob/main/RELEASING.md) for the full flow (including Zenodo/DOI).
+> See [`RELEASING.md`](https://github.com/mk12002/permtrail/blob/main/RELEASING.md) for the full flow (including Zenodo/DOI).
 
 ## Highlights
 
@@ -21,13 +21,13 @@ for every step.
 - **Knows what manifests leave out.** The rules of 31 built-in roles
   (`cluster-admin`, `admin`, `edit` and the rest) and the groups the API server
   assigns implicitly.
-- **A measured fix plan.** `bastion fix` ranks the bindings that close the most
+- **A measured fix plan.** `permtrail fix` ranks the bindings that close the most
   routes, each verified by re-running the analysis without it.
 - **Paths that cross the boundary.** They can start at an internet-facing workload
   and end at a cloud identity.
 - **Suppressions with reasons and expiry, custom rules in YAML, and baselines.**
 - **Admission-aware.** E2 (pod-creation → node breach) is silenced only by an
-  admission policy Bastion can *prove* blocks privileged pods and `hostPath` mounts —
+  admission policy Permtrail can *prove* blocks privileged pods and `hostPath` mounts —
   Kyverno policies in `Enforce` mode (honouring `match`/`exclude` namespaces),
   Gatekeeper Constraints in `deny` mode, or a
   `pod-security.kubernetes.io/enforce` label.
@@ -65,7 +65,7 @@ See [`docs/CALIBRATION.md`](CALIBRATION.md) and [`docs/COMPARISON.md`](COMPARISO
 ## Install
 
 ```bash
-pip install bastion-k8s
+pip install permtrail
 ```
 
 Requires Python 3.11+. One runtime dependency: `ruamel.yaml`.
@@ -77,4 +77,4 @@ and CEL `ValidatingAdmissionPolicy` are not evaluated; conjunctive escalations
 (E11/E14) are modelled as single edges; the E6/E7 permission delta is computed
 for the cluster-admin case only.
 
-**Full changelog:** [`CHANGELOG.md`](https://github.com/mk12002/Bastion/blob/main/CHANGELOG.md).
+**Full changelog:** [`CHANGELOG.md`](https://github.com/mk12002/permtrail/blob/main/CHANGELOG.md).

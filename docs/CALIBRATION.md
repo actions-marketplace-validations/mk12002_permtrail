@@ -40,7 +40,7 @@ chart. cert-manager also sets `crds.enabled=true`:
 | grafana | 12 | 9 | 0 | 0 | 93 | 0.0s |
 | **Total** | **374** | **224** | **65** | **72** | median **31** | max **6.2s** |
 
-**Headline paths Bastion produced** (the demoable output — each is a real grant
+**Headline paths Permtrail produced** (the demoable output — each is a real grant
 in the shipped chart, verifiable at the cited file:line):
 
 - `argo-cd/argocd-application-controller` → cluster-admin (holds `create`/`bind`/
@@ -84,7 +84,7 @@ the report leads with the fix plan: one binding accounts for 8 of those 12.
 - **Most 1-hop paths are admission controllers with webhook or CSR permissions.**
   These are *true positives, inherent* to what the component does — an admission
   controller needs to manage admission webhooks. They are correct findings, and
-  the false-positive note on E11/E12 says so. The value is that Bastion *names
+  the false-positive note on E11/E12 says so. The value is that Permtrail *names
   and explains* them where a pod-hygiene linter is silent; whether to act is the
   operator's call.
 - **The posture range is healthy (13–93).** grafana and node-exporter, which
@@ -124,14 +124,14 @@ the report leads with the fix plan: one binding accounts for 8 of those 12.
 Run on the same charts — see [`COMPARISON.md`](COMPARISON.md) for the full
 method and numbers. In one line: **kube-score produced 408 findings across the
 nine charts and not one was about RBAC or an escalation path**, because it lints
-pods one at a time. Bastion found 72 escalation paths on the same input.
+pods one at a time. Permtrail found 72 escalation paths on the same input.
 
 ---
 
 ## Why this matters more than test coverage
 
 Kubernetes configuration generates enormous finding counts if you lint
-everything. Bastion's defence is path-based prioritisation — the top of the
+everything. Permtrail's defence is path-based prioritisation — the top of the
 report is meant to be the part worth reading. That claim is only true if:
 
 1. **P0 is rare and always real.** A P0 that turns out to be routine teaches the
@@ -151,7 +151,7 @@ report is meant to be the part worth reading. That claim is only true if:
 
 Pick 5–10 charts that differ in shape: an application, an operator, a
 node-level agent, an ingress controller, a database. Operators and node agents
-matter most — they legitimately hold the permissions Bastion flags, so they are
+matter most — they legitimately hold the permissions Permtrail flags, so they are
 where false positives will concentrate.
 
 ```bash
@@ -168,7 +168,7 @@ do
 done
 ```
 
-Render, do not scan the chart source: Bastion refuses unresolved templates by
+Render, do not scan the chart source: Permtrail refuses unresolved templates by
 design.
 
 ### 2. Scan and record
@@ -176,7 +176,7 @@ design.
 ```bash
 for f in /tmp/corpus/*.yaml; do
   name="$(basename "$f" .yaml)"
-  bastion scan "$f" --format json --out "/tmp/results/$name" --quiet
+  permtrail scan "$f" --format json --out "/tmp/results/$name" --quiet
 done
 ```
 
@@ -189,7 +189,7 @@ and classify each one:
 |---|---|
 | **True positive, actionable** | A real over-permission the maintainer could narrow |
 | **True positive, inherent** | The permission is genuinely required for what the component does (a CNI plugin really does need `privileged`) |
-| **False positive** | Bastion is wrong about the Kubernetes semantics, the scope, or the resource |
+| **False positive** | Permtrail is wrong about the Kubernetes semantics, the scope, or the resource |
 
 Only the third category is a bug. The second is the category to watch: if most
 P0s are "inherent", the *priority model* is miscalibrated even though every

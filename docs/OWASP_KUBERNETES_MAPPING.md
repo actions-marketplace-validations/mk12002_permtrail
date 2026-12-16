@@ -1,17 +1,17 @@
-# Bastion and the OWASP Kubernetes Top Ten
+# Permtrail and the OWASP Kubernetes Top Ten
 
-This page maps Bastion's rules to the 2025 edition of the
+This page maps Permtrail's rules to the 2025 edition of the
 [OWASP Kubernetes Top Ten](https://kubernetes-top10.owasp.org/), and says which
-items Bastion does **not** cover, so it is clear where you still need other tools.
+items Permtrail does **not** cover, so it is clear where you still need other tools.
 
 ## Coverage
 
-| OWASP 2025 | Bastion rules | Coverage |
+| OWASP 2025 | Permtrail rules | Coverage |
 |---|---|---|
 | **K01 Insecure Workload Configurations** | P1–P8 | **Strong.** A dangerous pod also becomes an edge in the graph, so it is ranked by what it leads to. |
-| **K02 Overly Permissive Authorization Configurations** | E1–E16, H1, H2, H4 | **Core strength.** Bastion resolves which identity reaches what, and in how many steps. |
+| **K02 Overly Permissive Authorization Configurations** | E1–E16, H1, H2, H4 | **Core strength.** Permtrail resolves which identity reaches what, and in how many steps. |
 | **K03 Secrets Management Failures** | E4, E1 (a pod can mount any Secret in its namespace) | **Partial.** Who can read Secrets and how. Not storage, encryption or rotation. |
-| **K04 Lack Of Cluster Level Policy Enforcement** | E2, E15, plus admission-policy parsing | **Diagnostic.** Reports where no enforcing pod-security policy is visible, and who could switch one off. Bastion does not enforce. |
+| **K04 Lack Of Cluster Level Policy Enforcement** | E2, E15, plus admission-policy parsing | **Diagnostic.** Reports where no enforcing pod-security policy is visible, and who could switch one off. Permtrail does not enforce. |
 | **K05 Missing Network Segmentation Controls** | N1–N3 | **Covered** for NetworkPolicy declarations. |
 | **K06 Overly Exposed Kubernetes Components** | X1 | **Partial.** Finds exposed *workloads* that start a path. Does not check API server, kubelet or dashboard exposure. |
 | **K07 Misconfigured And Vulnerable Cluster Components** | E12 | **Mostly not covered.** Use kube-bench for component flags and Trivy for versions. |
@@ -20,12 +20,12 @@ items Bastion does **not** cover, so it is clear where you still need other tool
 | **K10 Inadequate Logging And Monitoring** | none | **Not covered.** A runtime concern. |
 
 The 2022 edition numbered these differently. RBAC was K03 there and is K02 now,
-and supply-chain vulnerabilities were a separate item that Bastion does not cover.
+and supply-chain vulnerabilities were a separate item that Permtrail does not cover.
 
 ## How this differs from a checklist
 
 For K01 and K02, most tools report one resource at a time: this ClusterRole has a
-wildcard, this pod is privileged. Bastion also answers the question those findings
+wildcard, this pod is privileged. Permtrail also answers the question those findings
 add up to:
 
 - **K02:** which ServiceAccount, through which binding, reaches cluster-admin, and
@@ -37,7 +37,7 @@ add up to:
 
 ## Contributing this upstream
 
-The [escalation conformance suite](https://github.com/mk12002/Bastion/tree/main/tests/fixtures/conformance)
+The [escalation conformance suite](https://github.com/mk12002/permtrail/tree/main/tests/fixtures/conformance)
 is a set of small, tool-neutral manifests covering each documented RBAC risk, with
 a safe neighbour for each. It is meant to be usable by any analyser, and is the
 most useful starting point for a shared benchmark.

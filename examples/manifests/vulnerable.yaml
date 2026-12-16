@@ -1,4 +1,4 @@
-# A deliberately vulnerable, self-contained manifest set for the Bastion
+# A deliberately vulnerable, self-contained manifest set for the Permtrail
 # examples. Every grant here is individually defensible; together they form a
 # two-hop route from a low-privilege CI ServiceAccount to every Secret in the
 # cluster. INERT: it declares RBAC, it does not run anything.

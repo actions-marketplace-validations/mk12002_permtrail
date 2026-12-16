@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from bastion.cli import EXIT_GATE, EXIT_OK, EXIT_USAGE
-from bastion.parsers.rbac import builtin_roles_version
+from permtrail.cli import EXIT_GATE, EXIT_OK, EXIT_USAGE
+from permtrail.parsers.rbac import builtin_roles_version
 
 from .conftest import FIXTURES
 from .test_cli import run
@@ -23,10 +23,10 @@ HARDENED = str(FIXTURES / "hardened")
 ESCALATION = str(FIXTURES / "escalation")
 
 
-def bastion(*argv: str, cwd: Path | None = None) -> subprocess.CompletedProcess[bytes]:
+def permtrail(*argv: str, cwd: Path | None = None) -> subprocess.CompletedProcess[bytes]:
     env = {**os.environ, "PYTHONPATH": str(ROOT / "src")}
     return subprocess.run(
-        [sys.executable, "-m", "bastion", *argv], capture_output=True, cwd=cwd, env=env, timeout=120
+        [sys.executable, "-m", "permtrail", *argv], capture_output=True, cwd=cwd, env=env, timeout=120
     )
 
 
@@ -52,46 +52,46 @@ def test_a_pull_request_from_safe_to_unsafe_and_back(tmp_path):
     for directory in (before, after):
         directory.mkdir()
         (directory / "rbac.yaml").write_text(VIEWER, encoding="utf-8")
-    assert bastion("scan", "before", "--fail-on", "P0", cwd=tmp_path).returncode == EXIT_OK
+    assert permtrail("scan", "before", "--fail-on", "P0", cwd=tmp_path).returncode == EXIT_OK
 
     (after / "admin.yaml").write_text(ADMIN, encoding="utf-8")
-    gate = bastion("diff", "before", "after", "--fail-on-new-path", "--json", cwd=tmp_path)
+    gate = permtrail("diff", "before", "after", "--fail-on-new-path", "--json", cwd=tmp_path)
     assert gate.returncode == EXIT_GATE
     assert json.loads(gate.stdout)["introducedPaths"]
     assert b"Gate failed" in gate.stderr
 
-    plan = json.loads(bastion("fix", "after", "--json", cwd=tmp_path).stdout)
+    plan = json.loads(permtrail("fix", "after", "--json", cwd=tmp_path).stdout)
     assert [s["binding"] for s in plan["steps"]] == ["ClusterRoleBinding/ci-admin"]
 
     (after / "admin.yaml").unlink()
-    again = bastion("diff", "before", "after", "--fail-on-new-path", cwd=tmp_path)
+    again = permtrail("diff", "before", "after", "--fail-on-new-path", cwd=tmp_path)
     assert again.returncode == EXIT_OK, again.stderr
 
 
 def test_redirected_output_is_utf8_whatever_the_console_is(tmp_path):
     (tmp_path / "m.yaml").write_text(ADMIN.replace("name: ci,", "name: équipe,"), encoding="utf-8")
-    result = bastion("scan", str(tmp_path), "--format", "json", "--stdout")
+    result = permtrail("scan", str(tmp_path), "--format", "json", "--stdout")
     assert "équipe" in json.dumps(json.loads(result.stdout.decode("utf-8")), ensure_ascii=False)
 
 
 def test_usage_errors_exit_2_without_a_traceback():
     for argv in (["scan", "nowhere"], ["frobnicate"], ["paths", ".", "--to", "moon"], []):
-        result = bastion(*argv)
+        result = permtrail(*argv)
         assert result.returncode == EXIT_USAGE, argv
         assert b"Traceback" not in result.stderr, argv
 
 
-@pytest.mark.skipif(shutil.which("bastion") is None, reason="console script not installed")
+@pytest.mark.skipif(shutil.which("permtrail") is None, reason="console script not installed")
 def test_the_console_script_is_the_same_program():
-    script = subprocess.run(["bastion", "version"], capture_output=True, timeout=60)
-    assert script.stdout == bastion("version").stdout
+    script = subprocess.run(["permtrail", "version"], capture_output=True, timeout=60)
+    assert script.stdout == permtrail("version").stdout
 
 
 def test_two_processes_give_identical_reports(tmp_path):
     """Hash randomisation differs between processes, so ordering bugs show here."""
 
     def report(fmt: str) -> bytes:
-        output = bastion("scan", ESCALATION, "--format", fmt, "--stdout").stdout
+        output = permtrail("scan", ESCALATION, "--format", fmt, "--stdout").stdout
         return b"\n".join(line for line in output.splitlines() if b"T" not in line or b"Z" not in line)
 
     for fmt in ("json", "sarif", "markdown"):
@@ -151,9 +151,9 @@ def test_the_gate_does_not_list_more_than_ten_findings(tmp_path):
 
 def test_scan_without_a_path_reads_the_current_directory(tmp_path):
     (tmp_path / "m.yaml").write_text(ADMIN, encoding="utf-8")
-    result = bastion("scan", "--quiet", cwd=tmp_path)
+    result = permtrail("scan", "--quiet", cwd=tmp_path)
     assert result.returncode == EXIT_OK
-    assert (tmp_path / "bastion-report" / "bastion-report.html").is_file()
+    assert (tmp_path / "permtrail-report" / "permtrail-report.html").is_file()
 
 
 def test_namespace_scope_holds_for_every_rule():
@@ -261,5 +261,5 @@ def test_the_readme_names_the_vendored_kubernetes_version():
 
 def test_every_command_has_help():
     for command in ("scan", "paths", "diff", "fix", "graph", "rules", "version"):
-        result = bastion(command, "--help")
+        result = permtrail(command, "--help")
         assert result.returncode == EXIT_OK, command

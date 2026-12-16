@@ -1,6 +1,6 @@
 # Vision
 
-## What Bastion is
+## What Permtrail is
 
 **A tool that answers one question well: who can become cluster-admin from here,
 and how?**
@@ -26,7 +26,7 @@ overclaims gets trusted in situations it cannot cover.
 - **Not a live-cluster CSPM.** It never contacts a cluster. Use KubeHound,
   kubesplaining or KubiScan for what is deployed right now.
 - **Not an admission controller.** It cannot stop anything. Kyverno and
-  Gatekeeper enforce; Bastion belongs upstream of them, at review time.
+  Gatekeeper enforce; Permtrail belongs upstream of them, at review time.
 - **Not a runtime-security agent.** It sees declarations, never behaviour.
 - **Not a general YAML or Kubernetes linter.** It will not tell you your labels
   are inconsistent or your image tag is `latest`. Trivy, Checkov and kube-score
@@ -70,7 +70,7 @@ Demand-driven, each item its own cycle against the existing spine. The full,
 current ledger — including model approximations and deliberate boundaries — is
 [`ROADMAP.md`](ROADMAP.md).
 
-- **Deeper admission-policy awareness.** *Done for the common case:* Bastion now
+- **Deeper admission-policy awareness.** *Done for the common case:* Permtrail now
   parses Kyverno policy mode and target and Gatekeeper Constraint enforcement,
   and silences E2 only when enforcement is *provably* present. Remaining depth —
   Kyverno namespace selectors and CEL `ValidatingAdmissionPolicy` evaluation — is
@@ -95,6 +95,6 @@ Not the number of findings. Two things:
 
 1. **A platform engineer reads a path diagram and immediately understands an
    escalation they had not seen** — and can check it against their manifests
-   without taking Bastion's word for it.
+   without taking Permtrail's word for it.
 2. **A team leaves `--fail-on-new-path` switched on** after three months,
    because it has never cried wolf.

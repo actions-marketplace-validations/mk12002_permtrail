@@ -1,5 +1,5 @@
 # Three ServiceAccounts that can each become the next, in a ring. A naive
-# traversal loops here forever; Bastion's simple-path constraint terminates by
+# traversal loops here forever; Permtrail's simple-path constraint terminates by
 # construction. Nothing in the ring reaches a terminal, so the correct answer is
 # "no critical paths" — reached quickly.
 ---

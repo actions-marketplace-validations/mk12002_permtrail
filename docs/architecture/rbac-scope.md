@@ -1,6 +1,6 @@
 # RBAC scope: the chokepoint that prevents invented paths
 
-The single most correctness-critical function in Bastion is the RBAC matcher. A
+The single most correctness-critical function in Permtrail is the RBAC matcher. A
 bug here does not merely miss a finding — it **invents an escalation path that
 cannot happen**, and a confident false path is worse than silence.
 
@@ -15,7 +15,7 @@ analyzer manufactures escalation paths that reality would reject.
 
 ## Enforced in one place
 
-Bastion resolves every binding into flat `Grant` records, and all scope
+Permtrail resolves every binding into flat `Grant` records, and all scope
 correctness lives in `Grant.matches`:
 
 ```python
@@ -31,7 +31,7 @@ Because every rule queries grants through this one method, **no rule can forget*
 the scope boundary. The alternative — re-deriving scope in each escalation
 rule — invites exactly the inconsistency that produces phantom paths.
 
-There is one exception, and it is in Kubernetes rather than in Bastion. The API
+There is one exception, and it is in Kubernetes rather than in Permtrail. The API
 server authorises a request for the Namespace object `foo` *in* namespace `foo`,
 so a RoleBinding there can let a subject edit its own Namespace. Rule E15, which is
 about namespace labels, checks the rule directly for that reason.
@@ -41,7 +41,7 @@ about namespace labels, checks the rule directly for that reason.
 - **Subresources are distinct resources.** `pods` does not match `pods/exec`; a
   bare-`pods` grant does not silently confer exec.
 - **`resourceNames` narrows** where Kubernetes honours it (get/list/watch/
-  update/patch/delete) and is *ignored on `create`* — which Bastion states,
+  update/patch/delete) and is *ignored on `create`* — which Permtrail states,
   because Kubernetes ignores it there too.
 - **`bind` and `escalate` are different.** `bind` lifts the API server's
   privilege-escalation check for bindings, `escalate` for roles.
@@ -51,7 +51,7 @@ about namespace labels, checks the rule directly for that reason.
 - **Built-in roles** carry their upstream rules unless the manifests define a role
   with the same name.
 - **Aggregated ClusterRoles** are resolved from the provided manifests, and the
-  limitation (the aggregation controller sees roles Bastion cannot) is stated in
+  limitation (the aggregation controller sees roles Permtrail cannot) is stated in
   every report.
 
 ## Verified across thousands of generated inputs

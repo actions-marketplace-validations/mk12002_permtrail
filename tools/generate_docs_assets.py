@@ -23,12 +23,12 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "src"))
 sys.path.insert(0, str(REPO))
 
-from bastion.core import diff, engine  # noqa: E402
-from bastion.core.models import Path as EscalationPath  # noqa: E402
-from bastion.emitters.html_emitter import esc, render_path_svg  # noqa: E402
-from bastion.emitters.json_emitter import render_json  # noqa: E402
-from bastion.emitters.sarif_emitter import render_sarif  # noqa: E402
-from bastion.rules.context import AnalysisOptions  # noqa: E402
+from permtrail.core import diff, engine  # noqa: E402
+from permtrail.core.models import Path as EscalationPath  # noqa: E402
+from permtrail.emitters.html_emitter import esc, render_path_svg  # noqa: E402
+from permtrail.emitters.json_emitter import render_json  # noqa: E402
+from permtrail.emitters.sarif_emitter import render_sarif  # noqa: E402
+from permtrail.rules.context import AnalysisOptions  # noqa: E402
 
 FIXTURES = REPO / "tests" / "fixtures"
 IMAGES = REPO / "docs" / "images"
@@ -191,7 +191,7 @@ def summary_card_svg(result: engine.ScanResult, title: str) -> str:
 
 
 #: Per-glyph advance as a fraction of font size. These MUST match the values in
-#: bastion/emitters/html_emitter.py and in the overlap validator in
+#: permtrail/emitters/html_emitter.py and in the overlap validator in
 #: tests/test_docs_assets.py, or one component will under-estimate a width the
 #: others over-estimate and the "no overlap / no overflow" guarantee breaks at
 #: the seam. Deliberately generous: estimates over-shoot rather than under-shoot,
@@ -282,7 +282,7 @@ def transcript_svg(text: str, title: str) -> str:
             css = "prompt"
         elif line.lstrip().startswith(("Gate failed", "Introduced paths")):
             css = "bad"
-        elif line.startswith(("Bastion", "Posture score", "This change", "1 path", "2 path")):
+        elif line.startswith(("Permtrail", "Posture score", "This change", "1 path", "2 path")):
             css = "hdr"
         elif line.strip().startswith("evidence:"):
             css = "dim"
@@ -323,7 +323,7 @@ def linter_vs_graph_svg() -> str:
         f'<svg viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" '
         'aria-labelledby="lvg-title" xmlns="http://www.w3.org/2000/svg">',
         '<title id="lvg-title">A per-resource linter reports disconnected findings; '
-        'Bastion reports one explained path to cluster-admin</title>',
+        'Permtrail reports one explained path to cluster-admin</title>',
         "<style>"
         '.h{font:700 20px -apple-system,"Segoe UI",Roboto,sans-serif}'
         '.sub{font:400 13px -apple-system,"Segoe UI",Roboto,sans-serif;fill:#8a93a3}'
@@ -357,7 +357,7 @@ def linter_vs_graph_svg() -> str:
              '7 findings. None of them connected.</text>')
 
     rx = mid + 40
-    p.append(f'<text x="{rx}" y="42" class="h" fill="#2f5fbf">Bastion</text>')
+    p.append(f'<text x="{rx}" y="42" class="h" fill="#2f5fbf">Permtrail</text>')
     p.append(f'<text x="{rx}" y="62" class="sub">sees one path, and explains every step</text>')
 
     chain = [
@@ -399,14 +399,14 @@ def three_facts_svg() -> str:
     facts = [
         ("9", "real Helm charts scanned", "#2f5fbf"),
         ("0", "RBAC findings from kube-score", "#bf3f3f"),
-        ("72", "escalation paths Bastion found", "#2e8b57"),
+        ("72", "escalation paths Permtrail found", "#2e8b57"),
     ]
     col = W // 3
     p = [
         f'<svg viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" '
         'aria-labelledby="tf-title" xmlns="http://www.w3.org/2000/svg">',
         '<title id="tf-title">9 charts scanned, 0 RBAC findings from a linter, '
-        '72 escalation paths from Bastion</title>',
+        '72 escalation paths from Permtrail</title>',
         "<style>"
         '.big{font:800 52px -apple-system,"Segoe UI",Roboto,sans-serif}'
         '.cap{font:600 13px -apple-system,"Segoe UI",Roboto,sans-serif;fill:#5a6478}'
@@ -484,7 +484,7 @@ def main() -> int:
     write(SAMPLES / "chain-report.sarif.json", render_sarif(chain.report))
     write(
         SAMPLES / "chain-report.html",
-        __import__("bastion.emitters.html_emitter", fromlist=["render_html"]).render_html(
+        __import__("permtrail.emitters.html_emitter", fromlist=["render_html"]).render_html(
             chain.report
         ),
     )
@@ -492,11 +492,11 @@ def main() -> int:
     # -- Summary cards, straight from the real report objects ----------------
     write(
         IMAGES / "summary-chain.svg",
-        summary_card_svg(chain, "bastion scan ./manifests"),
+        summary_card_svg(chain, "permtrail scan ./manifests"),
     )
     write(
         IMAGES / "summary-hardened.svg",
-        summary_card_svg(scan("hardened"), "bastion scan ./hardened-manifests"),
+        summary_card_svg(scan("hardened"), "permtrail scan ./hardened-manifests"),
     )
 
     # -- Terminal transcripts, captured from the real CLI --------------------
@@ -506,11 +506,11 @@ def main() -> int:
     write(SAMPLES / "diff-transcript.txt", diff_text)
     write(
         IMAGES / "terminal-paths.svg",
-        transcript_svg(_shorten(paths_text, 34), "bastion paths"),
+        transcript_svg(_shorten(paths_text, 34), "permtrail paths"),
     )
     write(
         IMAGES / "terminal-diff.svg",
-        transcript_svg(_shorten(diff_text, 30), "bastion diff"),
+        transcript_svg(_shorten(diff_text, 30), "permtrail diff"),
     )
 
     # -- README hero diagrams (hand-drawn contrasts, not emitter output) ------
@@ -534,7 +534,7 @@ def _shorten(text: str, max_lines: int) -> str:
 def capture_paths() -> str:
     import io
 
-    from bastion.cli import main as cli_main
+    from permtrail.cli import main as cli_main
 
     out = io.StringIO()
     cli_main(
@@ -549,7 +549,7 @@ def capture_paths() -> str:
         out=out,
         err=io.StringIO(),
     )
-    return "$ bastion paths ./manifests --from app/ci-runner --to cluster-admin\n" + out.getvalue()
+    return "$ permtrail paths ./manifests --from app/ci-runner --to cluster-admin\n" + out.getvalue()
 
 
 def capture_diff() -> str:
@@ -558,9 +558,9 @@ def capture_diff() -> str:
     result = diff.compare(baseline, candidate, timestamp=TIMESTAMP)
 
     lines = [
-        "$ bastion diff ./base-branch ./pull-request --fail-on-new-path",
+        "$ permtrail diff ./base-branch ./pull-request --fail-on-new-path",
         "",
-        f"Bastion diff  {result.baseline_target} -> {result.candidate_target}",
+        f"Permtrail diff  {result.baseline_target} -> {result.candidate_target}",
         f"Posture score: {result.baseline_score} -> {result.candidate_score} "
         f"({result.score_delta:+d})",
         "",

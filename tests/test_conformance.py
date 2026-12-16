@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from bastion.core import engine
-from bastion.core.models import NodeType, Priority, Report
+from permtrail.core import engine
+from permtrail.core.models import NodeType, Priority, Report
 
 SUITE = Path(__file__).parent / "fixtures" / "conformance"
 

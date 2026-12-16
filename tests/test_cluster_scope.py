@@ -11,9 +11,9 @@ from __future__ import annotations
 
 import pytest
 
-from bastion.core.models import Confidence, EdgeType, NodeType, Priority, Severity
-from bastion.parsers.rbac import CLUSTER_SCOPED_RESOURCES, Grant, PolicyRule, SubjectRef
-from bastion.rules import catalog
+from permtrail.core.models import Confidence, EdgeType, NodeType, Priority, Severity
+from permtrail.parsers.rbac import CLUSTER_SCOPED_RESOURCES, Grant, PolicyRule, SubjectRef
+from permtrail.rules import catalog
 
 from .conftest import findings_for, graph_edges, report, rule_ids
 
@@ -31,7 +31,7 @@ def cluster_report():
 
 
 def _grant(namespace: str | None) -> Grant:
-    from bastion.core.models import Evidence
+    from permtrail.core.models import Evidence
 
     return Grant(
         subject=SubjectRef("ServiceAccount", "sa", "ns"),
@@ -358,14 +358,14 @@ def test_new_rules_are_in_the_catalog_with_a_false_positive_note(rule_id):
 
 @pytest.mark.parametrize("rule_id", CLUSTER_RULES)
 def test_new_rules_have_a_documented_base_priority(rule_id):
-    from bastion.core.risk import BASE_PRIORITY
+    from permtrail.core.risk import BASE_PRIORITY
 
     assert rule_id in BASE_PRIORITY
 
 
 def test_every_escalation_finding_names_the_exact_edit_that_removes_it(cluster_report):
     """A finding that does not tell you what to delete makes the reader do the
-    RBAC archaeology Bastion just did."""
+    RBAC archaeology Permtrail just did."""
     escalation = [f for f in cluster_report.findings if f.rule_id.startswith("E")]
     assert escalation
     for finding in escalation:

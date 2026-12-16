@@ -1,7 +1,7 @@
 # The graph engine
 
 Escalation is a reachability question — *can this identity reach cluster-admin?*
-— so Bastion models the cluster as a directed property graph and answers it with
+— so Permtrail models the cluster as a directed property graph and answers it with
 a path search. This page covers the graph, the terminals, and why the search is
 deterministic.
 
@@ -32,7 +32,7 @@ Three destinations are "critical," because reaching any of them is game over:
 A path is *critical* when it ends at one of these.
 
 Cloud identities are also terminals you can ask about (`--to cloud`), but do not
-count as critical, because Bastion cannot see what the identity may do.
+count as critical, because Permtrail cannot see what the identity may do.
 
 ## Starting points
 
@@ -61,7 +61,7 @@ Three bounds keep it fast:
 
 ## Comparing two graphs
 
-`bastion diff` reports a path as new only if it could not be walked before. A
+`permtrail diff` reports a path as new only if it could not be walked before. A
 report lists a few alternates per route, so closing one can bring another into
 view; the baseline's graph shows that it was there all along.
 

@@ -1,6 +1,6 @@
-$ bastion diff ./base-branch ./pull-request --fail-on-new-path
+$ permtrail diff ./base-branch ./pull-request --fail-on-new-path
 
-Bastion diff  tests/fixtures/diff/before -> tests/fixtures/diff/after
+Permtrail diff  tests/fixtures/diff/before -> tests/fixtures/diff/after
 Posture score: 89 -> 59 (-30)
 
 This change introduces 3 new escalation path(s). The shortest: ServiceAccount core/controller-sa can reach cluster-admin in 1 step(s).

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run Bastion over a corpus of real rendered Helm charts and report honestly.
+"""Run Permtrail over a corpus of real rendered Helm charts and report honestly.
 
 Usage:
     helm template <release> <chart> > corpus/<name>.yaml   # for each chart
@@ -27,9 +27,9 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "src"))  # src/ layout
 
-from bastion.core import engine  # noqa: E402
-from bastion.rules import catalog  # noqa: E402
-from bastion.rules.context import AnalysisOptions  # noqa: E402
+from permtrail.core import engine  # noqa: E402
+from permtrail.rules import catalog  # noqa: E402
+from permtrail.rules.context import AnalysisOptions  # noqa: E402
 
 
 def analyse(path: Path, max_depth: int) -> dict:

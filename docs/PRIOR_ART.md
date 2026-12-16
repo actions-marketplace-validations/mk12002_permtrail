@@ -1,7 +1,7 @@
 # Prior art and positioning
 
-Bastion is not the first tool to look at Kubernetes RBAC. This document says
-plainly what already exists, what those tools do better, what Bastion does
+Permtrail is not the first tool to look at Kubernetes RBAC. This document says
+plainly what already exists, what those tools do better, what Permtrail does
 differently, and which of their ideas were adopted here. It is maintained
 honestly: where a competitor is stronger, that is written down.
 
@@ -20,22 +20,22 @@ honestly: where a competitor is stronger, that is written down.
 | **[kubesplaining](https://github.com/0hardik1/kubesplaining)** | Live cluster, or a saved snapshot | Multi-hop paths, 112 rules, snapshot diff | HTML / JSON / CSV / SARIF | Apache-2.0 |
 | **[kube-chainsaw](https://github.com/ugiordan/kube-chainsaw)** | Manifests or live cluster | Privilege chains, 31 rules, suppressions | SARIF / JSON / text | Apache-2.0 |
 | **[IceKube](https://github.com/ReversecLabs/IceKube)** | Live cluster | Attack graph in Neo4j | Cypher queries | see repository |
-| **Bastion** | **Manifests and exports, offline** | Privilege graph, explainable paths, cross-linkage | JSON / self-contained HTML+SVG / SARIF | Apache-2.0 |
+| **Permtrail** | **Manifests and exports, offline** | Privilege graph, explainable paths, cross-linkage | JSON / self-contained HTML+SVG / SARIF | Apache-2.0 |
 
 ---
 
-## Where Bastion sits
+## Where Permtrail sits
 
 An earlier version of this page said no other tool combines offline analysis,
 explained paths and cross-linkage. That is no longer true, and
 **kubesplaining** is the reason: it works from a saved snapshot, finds multi-hop
-paths, and can diff two snapshots as a gate. It has more rules than Bastion, reads
+paths, and can diff two snapshots as a gate. It has more rules than Permtrail, reads
 a live cluster directly, and understands EKS. If you audit running clusters,
 evaluate it first. rbac-police is now archived.
 
-What Bastion does differently:
+What Permtrail does differently:
 
-- **A measured fix plan.** `bastion fix` re-runs the analysis without each candidate
+- **A measured fix plan.** `permtrail fix` re-runs the analysis without each candidate
   binding, so "closes 12 routes" is a result and not an estimate.
 - **Built for the pull request.** It compares two plain manifest trees, matches
   findings by identity and not by line, and checks whether a "new" path was already
@@ -48,7 +48,7 @@ The three ideas it was built on:
 
 1. **Offline and pre-merge.** KubeHound, rbac-police, KubiScan and rbac-tool all
    read a live cluster. That makes them audit tools: they tell you what is
-   already deployed. Bastion reads the manifests in the pull request, so it can
+   already deployed. Permtrail reads the manifests in the pull request, so it can
    answer *"does this change create a new route to cluster-admin?"* before the
    change exists anywhere.
 2. **Explainable paths.** The per-resource linters (Trivy, Checkov, kube-score)
@@ -56,18 +56,18 @@ The three ideas it was built on:
    them can say `ci-runner -> debugger -> controller -> controller-sa ->
    cluster-admin`, because none of them builds a graph.
 3. **Cross-linkage.** A privileged pod is a finding in every tool listed. Only
-   Bastion raises its priority *because the ServiceAccount it runs as sits on a
+   Permtrail raises its priority *because the ServiceAccount it runs as sits on a
    path to cluster-admin*, and lowers it when it does not.
 
 Put the other way round: KubeHound is the right tool for *"what can an attacker
-already do in my running cluster?"*. Bastion is the right tool for *"should this
+already do in my running cluster?"*. Permtrail is the right tool for *"should this
 YAML be merged?"*. They are complementary and the README says so.
 
 ---
 
 ## Measured, on the same input
 
-Bastion was run head-to-head against **kube-score** and **checkov** on nine real
+Permtrail was run head-to-head against **kube-score** and **checkov** on nine real
 public Helm charts (full method and numbers in [`COMPARISON.md`](COMPARISON.md)):
 
 - **kube-score** produced 408 findings across the corpus and **zero** about RBAC
@@ -75,42 +75,42 @@ public Helm charts (full method and numbers in [`COMPARISON.md`](COMPARISON.md))
 - **checkov** has genuine RBAC checks and reported 366 failed checks, about 58 of
   them RBAC-relevant. They are per-resource flags, not composed paths, and one fired
   a "reads all secrets" finding on a *namespaced* binding that cannot.
-- **Bastion** found 72 escalation paths across the same charts, resolving binding
+- **Permtrail** found 72 escalation paths across the same charts, resolving binding
   scope correctly and explaining every edge.
 
-This is not "Bastion wins" — the tools answer different questions. It is evidence
-that the question Bastion answers is one the others do not.
+This is not "Permtrail wins" — the tools answer different questions. It is evidence
+that the question Permtrail answers is one the others do not.
 
 ## Where the other tools are better, and we should say so
 
 - **KubeHound sees runtime truth.** It knows which pods actually exist, which
-  nodes they are on, and which volumes are actually mounted. Bastion infers all
+  nodes they are on, and which volumes are actually mounted. Permtrail infers all
   of that from declarations and can be wrong about any of it. Its container-escape
   taxonomy (kernel-module load, `nsenter`, `core_pattern` usermode-helper,
-  `/var/log` symlink traversal) is substantially deeper than Bastion's, because
-  those techniques depend on runtime facts Bastion cannot observe.
+  `/var/log` symlink traversal) is substantially deeper than Permtrail's, because
+  those techniques depend on runtime facts Permtrail cannot observe.
 - **kubesplaining covers more ground:** more rules, live collection, and EKS.
-- **rbac-police's policies are full Rego.** Bastion's
+- **rbac-police's policies are full Rego.** Permtrail's
   [custom rules](CONFIGURATION.md) match permissions, scope and subjects. They
   cannot express arbitrary logic or add edges to the graph.
-- **rbac-tool generates least-privilege Roles.** Bastion tells you which rule to
+- **rbac-tool generates least-privilege Roles.** Permtrail tells you which rule to
   delete but does not yet synthesise the replacement.
-- **Kyverno and Gatekeeper actually stop the deployment.** Bastion is a report;
-  admission control is a control. Bastion's honest position is that it belongs
+- **Kyverno and Gatekeeper actually stop the deployment.** Permtrail is a report;
+  admission control is a control. Permtrail's honest position is that it belongs
   *upstream* of them, not instead of them.
 - **Trivy has enormous rule coverage** across images, IaC, licences and SBOMs.
-  Bastion does one thing.
+  Permtrail does one thing.
 
 ---
 
 ## Ideas adopted from prior art
 
-The escalation primitives below were absent from Bastion's first rule set and
+The escalation primitives below were absent from Permtrail's first rule set and
 were added after reviewing rbac-police's policy library and KubeHound's edge
 taxonomy. Each is a documented Kubernetes permission semantic, verifiable
 against the API reference — not borrowed detection logic.
 
-| Bastion rule | Prior art | What it captures |
+| Permtrail rule | Prior art | What it captures |
 |---|---|---|
 | **E10** `nodes/proxy` | rbac-police `nodes_proxy` | The kubelet API reaches every pod on the node |
 | **E11** CSR approval | rbac-police `approve_csrs` | Approving a CSR mints a client certificate for any identity |
@@ -126,25 +126,25 @@ against the API reference — not borrowed detection logic.
 
 - **KubeFence: Security Hardening of the Kubernetes Attack Surface**
   ([arXiv:2504.11126](https://arxiv.org/abs/2504.11126)) models over-privileged
-  users and insider threat as a hardening problem over the API surface. Bastion's
+  users and insider threat as a hardening problem over the API surface. Permtrail's
   posture score and path-based prioritisation share its premise: the useful unit
   of analysis is *reachable capability*, not the count of misconfigurations.
 - **Breaking the Bulkhead: Cross-Namespace Reference Vulnerabilities in
   Kubernetes Operators** ([arXiv:2507.03387](https://arxiv.org/abs/2507.03387))
   shows that operator RBAC routinely crosses namespace boundaries in ways
-  reviewers do not anticipate. Bastion's E1/E8 fan-out across namespaces is the
+  reviewers do not anticipate. Permtrail's E1/E8 fan-out across namespaces is the
   static analogue, and its `--namespace` scoping exists so a reviewer can ask the
   tenancy question directly.
 - **Scalable Privilege Analysis for Multi-Cloud Big Data Platforms: A Hypergraph
   Approach** ([arXiv:2511.15837](https://arxiv.org/abs/2511.15837)) argues for
   hypergraph representation where a single privilege depends on a *conjunction*
-  of grants. Bastion's graph is an ordinary digraph, which is a real modelling
+  of grants. Permtrail's graph is an ordinary digraph, which is a real modelling
   limitation: an edge requiring two permissions at once (E11's create + approve,
   E14's PV create + pod create) is currently collapsed into one edge with a
   justification that names both preconditions. That is honest but less precise
   than a hyperedge, and it is recorded as a known limitation rather than hidden.
 
-Bastion does not claim to be the only offline path analyser. Its claim is
+Permtrail does not claim to be the only offline path analyser. Its claim is
 narrower: **a deterministic, manifest-only analyser whose every edge is justified,
 whose merge gate reports only what a change introduces, and whose suggested fixes
 are verified by re-analysis.** Most ingredients exist elsewhere and are credited

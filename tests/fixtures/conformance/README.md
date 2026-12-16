@@ -1,7 +1,7 @@
 # Escalation conformance suite
 
 Small, tool-neutral Kubernetes manifests, one directory per known way to escalate privilege
-through RBAC. Use them to check Bastion, or any other analyser.
+through RBAC. Use them to check Permtrail, or any other analyser.
 
 Each directory holds:
 
@@ -14,7 +14,7 @@ The risks come from the Kubernetes project's own
 plus later additions such as MutatingAdmissionPolicy. The manifests are inert: they carry no
 commands, and their images use the reserved `.invalid` domain.
 
-| Directory | Risk | Bastion rule | `app/ci` reaches |
+| Directory | Risk | Permtrail rule | `app/ci` reaches |
 |---|---|---|---|
 | `list-secrets` | Listing secrets | E4 | every Secret |
 | `create-pods` | Workload creation | E1, E2 | cluster-admin |

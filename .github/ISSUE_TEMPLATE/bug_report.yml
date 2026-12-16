@@ -9,7 +9,7 @@ body:
         Thanks for filing a bug. **Do not report a security vulnerability here** —
         follow the private process in [SECURITY.md](../../blob/main/SECURITY.md).
 
-        Bastion is offline and deterministic, so a minimal manifest that
+        Permtrail is offline and deterministic, so a minimal manifest that
         reproduces the issue almost always pins it exactly.
   - type: dropdown
     id: kind
@@ -17,7 +17,7 @@ body:
       label: What kind of bug?
       options:
         - Wrong finding (false positive — a path/finding that is not real)
-        - Missing finding (false negative — a real path Bastion did not report)
+        - Missing finding (false negative — a real path Permtrail did not report)
         - Crash or hang
         - Wrong or malformed output (JSON/HTML/SARIF)
         - Something else
@@ -27,7 +27,7 @@ body:
     id: repro
     attributes:
       label: Minimal manifest to reproduce
-      description: The smallest YAML that shows the problem. Redact anything sensitive; Bastion never needs real secrets.
+      description: The smallest YAML that shows the problem. Redact anything sensitive; Permtrail never needs real secrets.
       render: yaml
     validations:
       required: true
@@ -35,7 +35,7 @@ body:
     id: command
     attributes:
       label: Command you ran
-      placeholder: bastion scan ./manifests --format json
+      placeholder: permtrail scan ./manifests --format json
       render: shell
     validations:
       required: true
@@ -48,8 +48,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: Bastion version
-      placeholder: "bastion version  →  0.1.0"
+      label: Permtrail version
+      placeholder: "permtrail version  →  0.1.0"
     validations:
       required: true
   - type: input

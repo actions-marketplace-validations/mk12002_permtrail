@@ -8,11 +8,11 @@ import re
 
 import pytest
 
-from bastion.cli import main
-from bastion.core import diff, engine, plan
-from bastion.core.graph import PrivilegeGraph
-from bastion.core.models import Confidence, Edge, EdgeType, Evidence, NodeRef, Path, Report
-from bastion.emitters.markdown_emitter import md, render_diff_markdown, render_markdown
+from permtrail.cli import main
+from permtrail.core import diff, engine, plan
+from permtrail.core.graph import PrivilegeGraph
+from permtrail.core.models import Confidence, Edge, EdgeType, Evidence, NodeRef, Path, Report
+from permtrail.emitters.markdown_emitter import md, render_diff_markdown, render_markdown
 
 from .conftest import FIXTURES
 
@@ -166,8 +166,8 @@ def test_bloodhound_export_is_valid_opengraph():
 
 
 def test_dot_and_json_exports():
-    assert _graph("dot").startswith("digraph bastion {")
-    assert json.loads(_graph("json"))["schema"] == "bastion-graph/1"
+    assert _graph("dot").startswith("digraph permtrail {")
+    assert json.loads(_graph("json"))["schema"] == "permtrail-graph/1"
 
 
 # --------------------------------------------------------------------------

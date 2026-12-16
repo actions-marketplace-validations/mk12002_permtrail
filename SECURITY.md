@@ -1,12 +1,12 @@
 # Security Policy
 
-Bastion is a security tool that reads **untrusted input** — manifests and cluster
+Permtrail is a security tool that reads **untrusted input** — manifests and cluster
 exports it did not write, often in CI with credentials in the environment. Its
 own security is therefore part of its job, not an afterthought. This document is
 the reporting policy; the full threat model and the enforcement of every
 guarantee below live in [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md).
 
-## Reporting a vulnerability in Bastion
+## Reporting a vulnerability in Permtrail
 
 Please report privately, not in a public issue:
 
@@ -15,7 +15,7 @@ Please report privately, not in a public issue:
 - email the maintainers (see the repository's contact).
 
 Include a proof of concept if you can — a minimal manifest that triggers the
-behaviour is ideal, since everything Bastion does is reproducible offline.
+behaviour is ideal, since everything Permtrail does is reproducible offline.
 
 We aim to acknowledge within a few days and to ship a fix or mitigation before
 any public disclosure. Coordinated disclosure is welcome and credited.
@@ -29,14 +29,14 @@ any public disclosure. Coordinated disclosure is welcome and credited.
 - Injection into a generated report (HTML/SVG/JSON/SARIF/Markdown) via attacker-controlled
   resource names.
 - A secret value from input surviving into any output.
-- A path in the scanned tree causing Bastion to read or write outside it.
+- A path in the scanned tree causing Permtrail to read or write outside it.
 
-## What is *not* a vulnerability in Bastion
+## What is *not* a vulnerability in Permtrail
 
 - **A false positive or false negative in the analysis.** Those are correctness
   issues — valuable, but file them as normal issues. See the honest limitations
   in the [README](README.md#limitations).
-- **Findings Bastion reports about a third party's chart.** Bastion analysing a
+- **Findings Permtrail reports about a third party's chart.** Permtrail analysing a
   public Helm chart and reporting a path is the tool working as intended. If you
   believe a *real* deployed cluster is exploitable, disclose to **that project's**
   maintainers, never here — see below.
@@ -55,7 +55,7 @@ Each is enforced by a test in
 | **Secrets never leak** | Parsers never read Secret `data`/`stringData`; output is scrubbed of tokens and base64 blobs as a second layer |
 | **No path escape** | Directory symlinks not followed; non-regular files skipped; writes go only to the chosen `--out` directory; report paths are relative |
 
-## Disclosing a finding Bastion made about someone else's software
+## Disclosing a finding Permtrail made about someone else's software
 
 This is a hard rule for this project and its maintainers:
 
@@ -67,5 +67,5 @@ This is a hard rule for this project and its maintainers:
 
 ## Supported versions
 
-Bastion is pre-1.0; security fixes land on `main` and in the next release. Pin a
+Permtrail is pre-1.0; security fixes land on `main` and in the next release. Pin a
 version in environments where that matters, and watch releases.

@@ -12,8 +12,8 @@ import io
 import pytest
 from ruamel.yaml import YAML
 
-from bastion.parsers import loader, rbac
-from bastion.parsers.rbac import PolicyRule, build_rbac_index
+from permtrail.parsers import loader, rbac
+from permtrail.parsers.rbac import PolicyRule, build_rbac_index
 
 from .conftest import fixture, report
 

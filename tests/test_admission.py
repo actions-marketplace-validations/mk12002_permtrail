@@ -14,8 +14,8 @@ import io
 
 from ruamel.yaml import YAML
 
-from bastion.parsers import loader
-from bastion.parsers.network import detect_admission_enforcement
+from permtrail.parsers import loader
+from permtrail.parsers.network import detect_admission_enforcement
 
 
 def _parse(text: str) -> list[loader.LoadedDocument]:
@@ -513,8 +513,8 @@ roleRef:
 """,
         encoding="utf-8",
     )
-    from bastion.core import engine
-    from bastion.rules.context import AnalysisOptions
+    from permtrail.core import engine
+    from permtrail.rules.context import AnalysisOptions
 
     rep = engine.scan(
         engine.ScanOptions(
@@ -574,8 +574,8 @@ roleRef:
 """,
         encoding="utf-8",
     )
-    from bastion.core import engine
-    from bastion.rules.context import AnalysisOptions
+    from permtrail.core import engine
+    from permtrail.rules.context import AnalysisOptions
 
     rep = engine.scan(
         engine.ScanOptions(

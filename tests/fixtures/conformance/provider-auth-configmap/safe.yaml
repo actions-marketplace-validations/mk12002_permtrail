@@ -1,4 +1,4 @@
-# Part of the Bastion escalation conformance suite. See README.md here.
+# Part of the Permtrail escalation conformance suite. See README.md here.
 apiVersion: v1
 kind: ServiceAccount
 metadata: {name: ci, namespace: app}

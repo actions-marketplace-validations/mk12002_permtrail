@@ -7,8 +7,8 @@ import json
 
 import pytest
 
-from bastion.cli import main
-from bastion.core.config import ConfigError, load_config
+from permtrail.cli import main
+from permtrail.core.config import ConfigError, load_config
 
 from .conftest import FIXTURES
 
@@ -31,7 +31,7 @@ def scan_json(*argv: str) -> dict:
 @pytest.fixture
 def config(tmp_path):
     def write(text: str) -> str:
-        path = tmp_path / "bastion.yaml"
+        path = tmp_path / "permtrail.yaml"
         path.write_text(text, encoding="utf-8")
         return str(path)
 
@@ -74,7 +74,7 @@ def config(tmp_path):
 def test_every_mistake_is_an_error(config, tmp_path, text, message):
     path = config(text)
     with pytest.raises(ConfigError, match=message):
-        load_config(tmp_path / "bastion.yaml")
+        load_config(tmp_path / "permtrail.yaml")
     code, _, err = run("scan", CHAIN, "--stdout", "--config", path)
     assert code == 2
     assert message in err
@@ -82,14 +82,14 @@ def test_every_mistake_is_an_error(config, tmp_path, text, message):
 
 def test_an_empty_file_is_an_empty_config(config, tmp_path):
     config("")
-    assert load_config(tmp_path / "bastion.yaml").suppressions == ()
+    assert load_config(tmp_path / "permtrail.yaml").suppressions == ()
 
 
 def test_a_config_in_the_scanned_tree_is_never_picked_up(tmp_path):
     """Otherwise a pull request could silence the finding it introduces."""
     manifest = (FIXTURES / "chain" / "chain.yaml").read_text(encoding="utf-8")
     (tmp_path / "chain.yaml").write_text(manifest, encoding="utf-8")
-    (tmp_path / "bastion.yaml").write_text(
+    (tmp_path / "permtrail.yaml").write_text(
         "suppressions: [{rule: E6, resource: '*', reason: trust me}]", encoding="utf-8"
     )
     assert scan_json(str(tmp_path))["suppressed"] == []
@@ -190,7 +190,7 @@ def test_a_custom_rule_can_except_subjects(config):
 
 def test_a_baseline_makes_the_gate_count_only_what_is_new(tmp_path):
     run("scan", CHAIN, "--format", "json", "--out", str(tmp_path), "--quiet")
-    baseline = tmp_path / "bastion-report.json"
+    baseline = tmp_path / "permtrail-report.json"
     args = ("--stdout", "--fail-on", "P0", "--baseline", str(baseline))
     assert run("scan", CHAIN, *args)[0] == 0
     assert run("scan", ESCALATION, *args)[0] == 1
@@ -206,7 +206,7 @@ def test_a_baseline_that_is_not_a_report_is_an_error(tmp_path):
     bad = tmp_path / "b.json"
     bad.write_text("{}", encoding="utf-8")
     code, _, err = run("scan", CHAIN, "--stdout", "--baseline", str(bad))
-    assert code == 2 and "not a Bastion JSON report" in err
+    assert code == 2 and "not a Permtrail JSON report" in err
 
 
 def test_empty_input_warns_and_strict_refuses_it(tmp_path):
@@ -226,7 +226,7 @@ def test_strict_refuses_a_file_that_did_not_parse(tmp_path):
 
 
 def test_an_oversized_config_is_refused(tmp_path, monkeypatch):
-    monkeypatch.setattr("bastion.core.config.MAX_CONFIG_BYTES", 10)
+    monkeypatch.setattr("permtrail.core.config.MAX_CONFIG_BYTES", 10)
     (tmp_path / "c.yaml").write_text("suppressions: []\n", encoding="utf-8")
     with pytest.raises(ConfigError, match="larger than"):
         load_config(tmp_path / "c.yaml")
