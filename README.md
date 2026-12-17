@@ -6,6 +6,12 @@ manifests and tells you who can become cluster-admin, and how.**
 [![CI](https://github.com/mk12002/permtrail/actions/workflows/ci.yml/badge.svg)](https://github.com/mk12002/permtrail/actions/workflows/ci.yml)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/downloads/)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-green)](LICENSE)
+<!-- DOI badge: after Zenodo mints the DOI on your first GitHub Release, replace the two
+     numbers below with your CONCEPT DOI and uncomment this line:
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.XXXXXXX.svg)](https://doi.org/10.5281/zenodo.XXXXXXX)
+-->
+<!-- Once published: [![PyPI](https://img.shields.io/pypi/v/permtrail)](https://pypi.org/project/permtrail/) -->
+
 
 Permtrail's analysis is **offline**. It reads files — a manifest directory, `helm
 template` output, or a `kubectl get -o yaml` export. It never uses a kubeconfig,

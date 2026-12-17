@@ -187,10 +187,47 @@ Already present: `README.md`, `LICENSE` (Apache-2.0), `CODE_OF_CONDUCT.md`,
 - ⬜ **Settings → Pages → Source: GitHub Actions.** The `docs.yml` workflow builds and
   deploys MkDocs on the next push to `main`. Then set the About → Website to the Pages URL.
 
-### B.9 Releases + DOI
+### B.9 Releases + DOI (make the project citable and provably yours)
 
-- The GitHub Release is what mints the Zenodo DOI. Full steps in **Part C** and
-  [`RELEASING.md`](RELEASING.md).
+A **DOI** is a permanent, citable identifier for the project, with you named as author and
+a timestamp — it's one of the strongest "this is mine" records you can have, alongside the
+LICENSE copyright line and your git history. The free, standard path for software is
+**Zenodo** (run by CERN), and it's already wired up here (`.zenodo.json` carries the
+author/metadata). You don't pay, and you don't need any academic affiliation.
+
+**Do it in this order:**
+
+1. ⬜ **(Recommended first) Get an ORCID iD** — free, 2 minutes, at <https://orcid.org>.
+   It ties this repo, the DOI, and any future paper to one verified identity. Then
+   uncomment the `orcid:` line in `CITATION.cff` and add `"orcid"` to your creator in
+   `.zenodo.json`.
+2. ⬜ **Rename the GitHub repo to `permtrail` first** (Section B.1) — Zenodo archives
+   whatever the repo is called at release time.
+3. ⬜ **Turn the Zenodo switch on:** sign in to <https://zenodo.org> **with GitHub** →
+   **Settings → GitHub** → flip the toggle **ON** for `mk12002/permtrail`. Do this
+   **before** you publish the release, or Zenodo won't catch it.
+4. ⬜ **Publish a GitHub Release** (Part C). Zenodo automatically archives a snapshot and
+   **mints the DOI** — no further action needed to create it.
+5. ⬜ **You get two DOIs.** A *version DOI* (points at v0.1.0 forever) and a *concept DOI*
+   (always resolves to the newest version). **Use the concept DOI** everywhere citations
+   live, so they never go stale.
+6. ⬜ **Wire the concept DOI back in:**
+   - `README.md` — uncomment the DOI badge line and paste the number (placeholder already
+     in place).
+   - `CITATION.cff` — uncomment the `doi:` line and paste the concept DOI.
+   - That's it; GitHub's "Cite this repository" button then shows a DOI-backed citation.
+7. ⬜ **Verify the Zenodo record** after it appears: author name, ORCID, and license read
+   from `.zenodo.json` / `CITATION.cff`, but confirm they're right on the record page.
+
+> Already done for you: `LICENSE` carries `Copyright 2026 Mohit Kumar and Permtrail
+> contributors`; `CITATION.cff` and `.zenodo.json` name you as author; your local git
+> identity is set to your GitHub `noreply` email so pushed commits attribute to you
+> **without exposing a personal email**. Copyright exists automatically on authored work —
+> no office filing is needed. A name **trademark** is separate and optional (only pursue it
+> if you later want exclusive commercial rights to "Permtrail").
+
+Condensed release mechanics are in **Part C**; the authoritative runbook is
+[`RELEASING.md`](RELEASING.md).
 
 ---
 
