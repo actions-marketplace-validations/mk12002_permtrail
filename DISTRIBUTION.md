@@ -139,9 +139,12 @@ Then still set up Trusted Publishing (above) so future releases are tokenless.
 ### B.3 Social preview image  ⬜
 
 - ⬜ **Settings → General → Social preview** → upload a 1280×640 PNG.
-- 💡 This is the card shown when the repo is linked on LinkedIn/X/Slack. Use the
-  `docs/images/linter-vs-graph.svg` idea or a frame of `docs/images/demo.svg`
-  (export to PNG at 1280×640). A good card measurably lifts click-through.
+- ✅ **Ready to upload:** `docs/images/social-preview.png` (exactly 1280×640, on-brand,
+  shows the wordmark, the one-line value prop, a sample escalation chain, and the
+  "verified against the live authorizer" line). The editable source is
+  `docs/images/social-preview.svg` — re-render with headless Chrome if you tweak it.
+- 💡 This is the card shown when the repo is linked on LinkedIn/X/Slack/HN. A good card
+  measurably lifts click-through.
 
 ### B.4 Community health files  ✅ (verify the green checks)
 
@@ -261,8 +264,8 @@ Condensed; the authoritative runbook (incl. Zenodo/DOI) is [`RELEASING.md`](RELE
 | Channel | What to post | Notes |
 |---|---|---|
 | **Hashnode / Dev.to** | The canonical technical deep-dive (draft provided) | Cross-post with a canonical URL so you don't split SEO. Tag `kubernetes`, `security`, `devops`, `python`. |
-| **Reddit r/kubernetes** | A genuine "I built this, here's the idea and the evidence" post | Lead with the problem, not the tool. No marketing voice. Link blog + repo. |
-| **Hacker News — Show HN** | `Show HN: Permtrail – find the path from a pod to cluster-admin, offline` | Post the repo URL; first comment = short "why I built it". Pick a weekday morning US time. |
+| **Reddit r/kubernetes** | A genuine "I built this, here's the idea and the evidence" post (draft provided) | Lead with the problem, not the tool. No marketing voice. Link blog + repo. Check for a monthly "share your projects" thread first. |
+| **Hacker News — Show HN** | `Show HN: Permtrail – trace who can reach cluster-admin in your Kubernetes RBAC` (draft provided) | Put repo URL in the url field; post the body as your own first comment. Weekday ~8–10am US Eastern. |
 | **Lobste.rs** | Same, tagged `security`/`devops` | Invite-only; post if you have an account. |
 | **LinkedIn** | The two short posts (drafts provided) | Native text + the demo GIF/PNG; put the repo link in the first comment (LinkedIn de-ranks external links in the body). |
 | **X / Twitter** | A short thread: problem → the one-sentence output → offline/opt-in-AI → link | Attach the demo. |
@@ -279,6 +282,8 @@ Drafts are saved outside the repo (so marketing copy isn't committed to the OSS 
 - `linkedin-chart-hunt.md` — the "I scanned the 19 most-deployed charts" post (aggregate, no names).
 - `blog-devto.md` — the canonical technical deep-dive.
 - `blog-hashnode.md` — Hashnode-tuned variant.
+- `show-hn.md` — Show HN title, url, and first-comment body (plain, caveats upfront).
+- `reddit-r-kubernetes.md` — r/kubernetes post (technical, shows the chain, honest limits).
 
 Edit the voice to sound like you before posting; they're a strong first draft, not a
 script.
