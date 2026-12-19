@@ -1,0 +1,14 @@
+# pre-commit hook: block commits that add a path to cluster-admin.
+#
+#   repos:
+#     - repo: https://github.com/mk12002/permtrail
+#       rev: <tag or sha>
+#       hooks:
+#         - id: permtrail
+- id: permtrail
+  name: permtrail (no P0 escalation paths)
+  description: Offline Kubernetes RBAC and pod-security attack-path analysis; fail on P0 paths.
+  entry: permtrail scan . --quiet --fail-on P0 --format json --stdout
+  language: python
+  pass_filenames: false
+  files: \.(ya?ml|json)$

@@ -114,3 +114,6 @@ calibration-results*/
 # team ever decides to publish the handbook alongside the source.
 # ---------------------------------------------------------------------------
 permtrail_breakdown/
+
+# Private launch and promotion playbook (kept local, not published)
+DISTRIBUTION.md

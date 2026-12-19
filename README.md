@@ -667,6 +667,21 @@ Kumar, M. Permtrail: a Kubernetes RBAC and pod-security attack-path analyzer.
 https://github.com/mk12002/permtrail
 ```
 
+<!-- toolbox:start -->
+## More tools from the same author
+
+Permtrail is one of five open-source security scanners by [Mohit Kumar](https://github.com/mk12002),
+built on the same principles: static analysis, offline by default, SARIF output for code scanning,
+a GitHub Action, and the Apache-2.0 license.
+
+| Tool | The question it answers | Install |
+|---|---|---|
+| [Hornwork](https://github.com/mk12002/Hornwork) | Is this AI agent setup (MCP servers, models, skills, hooks, `CLAUDE.md`) safe to run? | `pip install hornwork` |
+| [Stowscan](https://github.com/mk12002/stowscan) | Is this repository safe to open, install and build? | `pip install stowscan` |
+| [Pipeward](https://github.com/mk12002/pipeward) | Can a pull request take over my CI/CD pipeline and its secrets? | `pip install pipeward` |
+| [pqsift](https://github.com/mk12002/pqsift) | Which cryptography will quantum computers break, and what do I fix first? | `pip install pqsift` |
+<!-- toolbox:end -->
+
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE).
