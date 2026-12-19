@@ -682,8 +682,9 @@ a GitHub Action, and the Apache-2.0 license.
 | [pqsift](https://github.com/mk12002/pqsift) | Which cryptography will quantum computers break, and what do I fix first? | `pip install pqsift` |
 <!-- toolbox:end -->
 
-## License
+## Author and license
 
+Created and maintained by [Mohit Kumar](https://github.com/mk12002) (ORCID [0009-0001-6632-4193](https://orcid.org/0009-0001-6632-4193)).
 Apache-2.0. See [LICENSE](LICENSE).
 
 Permtrail reports escalation paths. It never walks them.
