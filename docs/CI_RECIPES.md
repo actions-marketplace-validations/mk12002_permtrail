@@ -36,7 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: mk12002/permtrail@main   # pin a commit SHA, or a tag once released
+      - uses: mk12002/permtrail@v0.1.0   # or pin the commit SHA
         with:
           path: manifests
           base-ref: ${{ github.base_ref }}

@@ -6,6 +6,10 @@ All notable changes to Permtrail are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] — 2026-12-20
+
+First release. Everything below is new.
+
 ### Optional AI analysis (opt-in, provider-agnostic)
 
 - **New command `permtrail explain`** narrates a finished JSON report in plain
@@ -206,7 +210,7 @@ namespace.
 
 ### Admission detection now parses policy rules, not just presence
 
-The largest correctness fix since 0.1.0. Rule E2 (pod creation → node breach)
+The largest correctness fix before release. Rule E2 (pod creation → node breach)
 used to be silenced by the mere *presence* of any Kyverno or Gatekeeper resource
 — including one in audit mode, or one that constrained something unrelated like
 required labels. That is a false negative: it hid a real node-breach path behind
@@ -303,10 +307,6 @@ A dedicated security pass on the untrusted-input surface, with 26 new tests in
 - **Non-finite JSON constants** (`NaN`, `Infinity`) are rejected on the
   strict-JSON path.
 
-## [0.1.0] — 2026-07-24
-
-First release. Everything below is new.
-
 ### The engine
 
 - **Privilege graph** built in-house on the standard library. Nodes for
@@ -388,13 +388,8 @@ First release. Everything below is new.
 
 ### Known gaps
 
-- **Real-chart calibration has not been run.** See `docs/CALIBRATION.md`.
-  False-positive rates against third-party charts are unknown.
-- Admission policy detection is presence-based; Kyverno and Gatekeeper policy
-  *rules* are not parsed.
 - Conjunctive escalations (E11, E14) are collapsed into a single edge whose
   justification names both preconditions, rather than modelled as hyperedges.
-- Rules are Python, not a user-editable policy language.
 
 [Unreleased]: https://github.com/mk12002/permtrail/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/mk12002/permtrail/releases/tag/v0.1.0

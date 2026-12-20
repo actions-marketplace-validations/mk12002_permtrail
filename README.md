@@ -10,7 +10,7 @@ manifests and tells you who can become cluster-admin, and how.**
      numbers below with your CONCEPT DOI and uncomment this line:
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.XXXXXXX.svg)](https://doi.org/10.5281/zenodo.XXXXXXX)
 -->
-<!-- Once published: [![PyPI](https://img.shields.io/pypi/v/permtrail)](https://pypi.org/project/permtrail/) -->
+[![PyPI](https://img.shields.io/pypi/v/permtrail)](https://pypi.org/project/permtrail/)
 
 
 Permtrail's analysis is **offline**. It reads files — a manifest directory, `helm
@@ -78,9 +78,6 @@ pip install -e ".[dev]"
 
 Runnable examples (a vulnerable manifest set, the Python API, the diff gate) are
 in [`examples/`](examples/).
-
-It is not on PyPI until the first release is tagged; until then, install from
-source.
 
 With Docker (offline, non-root; mount your manifests read-only):
 
@@ -277,7 +274,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: mk12002/permtrail@main   # pin a commit SHA, or a tag once released
+      - uses: mk12002/permtrail@v0.1.0   # or pin the commit SHA
         with:
           path: manifests
           base-ref: ${{ github.base_ref }}

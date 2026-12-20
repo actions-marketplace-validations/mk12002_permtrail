@@ -29,7 +29,7 @@ that examines one Role at a time can never see it.
 ## Install
 
 ```bash
-pip install permtrail      # once released; until then, install from source
+pip install permtrail
 ```
 
 Requires Python 3.11+. One runtime dependency: `ruamel.yaml`, for line numbers.
