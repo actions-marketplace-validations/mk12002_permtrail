@@ -19,6 +19,8 @@ RUN pip install --no-cache-dir build \
 # ---- runtime stage: just Python + the wheel + its one dependency --------------
 FROM python:3.12-slim AS runtime
 
+LABEL org.opencontainers.image.source="https://github.com/mk12002/permtrail"
+
 # A non-root user. Permtrail only ever reads files, so it never needs privilege.
 RUN useradd --create-home --uid 10001 permtrail
 COPY --from=build /dist/*.whl /tmp/
