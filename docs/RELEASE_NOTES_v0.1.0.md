@@ -6,16 +6,13 @@ which identities can reach cluster-admin, the node, or cluster secrets, and
 through what chain — with a plain-language justification and file:line evidence
 for every step.
 
-> Paste this into the GitHub Release body when you publish the `v0.1.0` tag.
-> See [`RELEASING.md`](https://github.com/mk12002/permtrail/blob/main/RELEASING.md) for the full flow (including Zenodo/DOI).
-
 ## Highlights
 
 - **Privilege graph, in-house on the standard library.** Subjects, roles,
   workloads, namespaces, secrets, nodes, and a synthetic `CLUSTER_ADMIN`
   terminal. The shortest route from every subject to every target is always
   found; a budget limits only how many alternates are listed.
-- **38 rules across six families** — escalation (E1–E16), boundary (X1, C1), pod
+- **36 rules across six families** — escalation (E1–E16), boundary (X1, C1), pod
   security (P1–P8), isolation (N1–N3), hygiene (H1–H5), loader (L1–L2) — each carrying a
   false-positive note and the exact rule/binding to delete.
 - **Knows what manifests leave out.** The rules of 31 built-in roles
@@ -68,7 +65,7 @@ cross-checked against `kubectl auth can-i` on a real cluster, and each safe-neig
 fixture is confirmed denied — **25 checks, all passing**, including the namespace
 scope boundary and the MEDIUM-confidence calibration (verified with a server-side
 dry-run that creates nothing). The check is scripted and runs in CI on every change.
-See [`docs/VALIDATION.md`](VALIDATION.md).
+See [`docs/VALIDATION.md`](https://github.com/mk12002/permtrail/blob/v0.1.0/docs/VALIDATION.md).
 
 A 22-case conformance suite covers the risks in the Kubernetes RBAC good-practices
 page, each with a safe neighbour that must stay silent.
@@ -76,12 +73,18 @@ page, each with a safe neighbour that must stay silent.
 Calibrated against **nine real public Helm charts** (374 rendered manifests): 224
 findings, 65 P0, 72 escalation paths, posture range 13–93. Head-to-head against
 kube-score (0 RBAC findings) and checkov (RBAC lints, but 0 escalation *paths*).
-See [`docs/CALIBRATION.md`](CALIBRATION.md) and [`docs/COMPARISON.md`](COMPARISON.md).
+See [`docs/CALIBRATION.md`](https://github.com/mk12002/permtrail/blob/v0.1.0/docs/CALIBRATION.md) and [`docs/COMPARISON.md`](https://github.com/mk12002/permtrail/blob/v0.1.0/docs/COMPARISON.md).
 
 ## Install
 
 ```bash
 pip install permtrail
+```
+
+Or with Docker:
+
+```bash
+docker pull ghcr.io/mk12002/permtrail:0.1.0
 ```
 
 Requires Python 3.11+. One runtime dependency: `ruamel.yaml`.
@@ -101,9 +104,9 @@ permtrail diff ./base ./pr --fail-on-new-path
 
 ## Known limitations
 
-Stated honestly in [`docs/ROADMAP.md`](ROADMAP.md): admission `namespaceSelector`
+Stated honestly in [`docs/ROADMAP.md`](https://github.com/mk12002/permtrail/blob/v0.1.0/docs/ROADMAP.md): admission `namespaceSelector`
 and CEL `ValidatingAdmissionPolicy` are not evaluated; conjunctive escalations
 (E11/E14) are modelled as single edges; the E6/E7 permission delta is computed
 for the cluster-admin case only.
 
-**Full changelog:** [`CHANGELOG.md`](https://github.com/mk12002/permtrail/blob/main/CHANGELOG.md).
+**Full changelog:** [`CHANGELOG.md`](https://github.com/mk12002/permtrail/blob/v0.1.0/CHANGELOG.md).

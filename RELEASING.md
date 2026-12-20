@@ -52,7 +52,7 @@ or fill in the concept DOI here and paste it under the other badges at the top o
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.XXXXXXX.svg)](https://doi.org/10.5281/zenodo.XXXXXXX)
 ```
 
-Then update `CITATION.cff` with the version DOI:
+Then update `CITATION.cff` with the same concept DOI:
 
 ```yaml
 doi: "10.5281/zenodo.XXXXXXX"

@@ -17,9 +17,8 @@ authors:
 repository-code: "https://github.com/mk12002/permtrail"
 url: "https://mk12002.github.io/permtrail/"
 license: Apache-2.0
-# After Zenodo mints the DOI (on your first GitHub Release), uncomment and paste the
-# CONCEPT DOI (the one that always resolves to the latest version), e.g. 10.5281/zenodo.1234567
-# doi: "10.5281/zenodo.XXXXXXX"
+# Concept DOI: always resolves to the latest version.
+doi: "10.5281/zenodo.25443911"
 version: "0.1.0"
 keywords:
   - kubernetes

@@ -6,10 +6,7 @@ manifests and tells you who can become cluster-admin, and how.**
 [![CI](https://github.com/mk12002/permtrail/actions/workflows/ci.yml/badge.svg)](https://github.com/mk12002/permtrail/actions/workflows/ci.yml)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/downloads/)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-green)](LICENSE)
-<!-- DOI badge: after Zenodo mints the DOI on your first GitHub Release, replace the two
-     numbers below with your CONCEPT DOI and uncomment this line:
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.XXXXXXX.svg)](https://doi.org/10.5281/zenodo.XXXXXXX)
--->
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25443911.svg)](https://doi.org/10.5281/zenodo.25443911)
 [![PyPI](https://img.shields.io/pypi/v/permtrail)](https://pypi.org/project/permtrail/)
 
 
@@ -82,8 +79,8 @@ in [`examples/`](examples/).
 With Docker (offline, non-root; mount your manifests read-only):
 
 ```bash
-docker build -t permtrail:local .
-docker run --rm -v "$PWD/manifests:/work:ro" permtrail:local scan /work --format sarif --stdout
+docker run --rm --network none -v "$PWD/manifests:/work:ro" \
+  ghcr.io/mk12002/permtrail:0.1.0 scan /work --format sarif --stdout
 ```
 
 Requires Python 3.11+. One runtime dependency: `ruamel.yaml`, for line numbers.
@@ -656,12 +653,12 @@ A rendered documentation site (MkDocs Material) is configured in
 
 Metadata for citation lives in [`CITATION.cff`](CITATION.cff) — GitHub renders a
 **Cite this repository** button from it. Each tagged release is archived on
-Zenodo and issued a DOI; the process (and where the DOI badge goes) is in
-[`RELEASING.md`](RELEASING.md).
+Zenodo. The DOI below always resolves to the latest version; the Zenodo record
+lists one for each release.
 
 ```
 Kumar, M. Permtrail: a Kubernetes RBAC and pod-security attack-path analyzer.
-https://github.com/mk12002/permtrail
+Zenodo. https://doi.org/10.5281/zenodo.25443911
 ```
 
 <!-- toolbox:start -->
