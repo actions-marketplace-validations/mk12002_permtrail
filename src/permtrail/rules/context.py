@@ -10,7 +10,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from permtrail.core.graph import PrivilegeGraph
-from permtrail.core.models import Edge, Finding, NodeRef
+from permtrail.core.models import Confidence, Edge, Evidence, Finding, NodeRef
+from permtrail.parsers.cloud import CloudRole
 from permtrail.parsers.exposure import Exposure
 from permtrail.parsers.loader import LoadedDocument
 from permtrail.parsers.network import (
@@ -54,6 +55,17 @@ def _about_system_subject(finding: Finding) -> bool:
     ).is_system
 
 
+@dataclass(frozen=True)
+class CloudLink:
+    """A ServiceAccount that becomes a cloud identity."""
+
+    node: NodeRef
+    justification: str
+    confidence: Confidence
+    evidence: Evidence
+    role: CloudRole | None = None
+
+
 @dataclass
 class AnalysisContext:
     """Everything a rule needs, and nothing it does not."""
@@ -79,6 +91,9 @@ class AnalysisContext:
     #: Node ids of ServiceAccounts worth becoming. Filled by delegation.prepare,
     #: which knows which permissions produce an edge.
     useful_accounts: set[str] = field(default_factory=set)
+    #: (namespace, name) of an account -> the cloud identities it can become. Filled by
+    #: rules.external before any other rule runs.
+    cloud_links: dict[tuple[str, str], list[CloudLink]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         for workload in self.workloads:
